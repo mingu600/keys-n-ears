@@ -48,12 +48,12 @@
 
 Moves use `git mv` after the first commit, so history shows them as renames. No file is deleted.
 
-- [ ] **Step 1:** `git init`, then commit the prototype exactly as it is: `git add -A && git commit -m "chore: chord drill prototype"`.
-- [ ] **Step 2:** `git mv` each file listed above and fix the relative imports (e.g. `../theory/chords.js`).
-- [ ] **Step 3:** Split the test file. Scheduler tests go to `tests/core/scheduler.test.js`. Fix the scheduler comment to point there.
-- [ ] **Step 4:** Run `npm test`. Expected: 12 pass, 0 fail.
-- [ ] **Step 5:** `npm run dev`, open `http://localhost:8000`. Expected: the drill works as before (play C–E–G with `q e t` when C is shown, and it turns green).
-- [ ] **Step 6:** Commit: `git commit -am "refactor: move prototype into theory/core/ui/views layout"`.
+- [x] **Step 1:** `git init`, then commit the prototype exactly as it is: `git add -A && git commit -m "chore: chord drill prototype"`.
+- [x] **Step 2:** `git mv` each file listed above and fix the relative imports (e.g. `../theory/chords.js`).
+- [x] **Step 3:** Split the test file. Scheduler tests go to `tests/core/scheduler.test.js`. Fix the scheduler comment to point there.
+- [x] **Step 4:** Run `npm test`. Expected: 12 pass, 0 fail.
+- [x] **Step 5:** `npm run dev`, open `http://localhost:8000`. Expected: the drill works as before (play C–E–G with `q e t` when C is shown, and it turns green).
+- [x] **Step 6:** Commit: `git commit -am "refactor: move prototype into theory/core/ui/views layout"`.
 
 ---
 
@@ -95,7 +95,7 @@ Matching rule: held pitch classes ⊆ `pcs ∪ {bassPc}`. Required = `essential`
 
 Parser suffix aliases → quality: `''`; `m`/`min`/`-` → `m`; `maj7`/`M7`/`Δ7`/`Δ` → `maj7`; `m7`/`min7`/`-7` → `m7`; `7`; `dim`/`°` → `dim`; `dim7`/`°7` → `dim7`; `m7b5`/`ø`/`ø7` → `m7b5`; `aug`/`+` → `aug`; `sus2`; `sus4`/`sus` → `sus4`; `7sus4`/`7sus`; `add9`/`add2` → `add9`; `madd9`; `6`; `m6`; `9`; `m9`; `maj9`/`M9`; `m11`; `13`; `7b9`; `7#9`. Accept `#`/`♯` and `b`/`♭` in the root, suffix, and bass. If the bass is a chord tone, use the inversion (so spelling matches `makeChord`). Otherwise use `withBass`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 // tests/theory/parse.test.js
@@ -136,10 +136,10 @@ test('every quality spells and reveals validly', () => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: the new tests FAIL (`parseChordSymbol` not found).
-- [ ] **Step 3:** Implement the qualities, `withBass`, the `matches` options, and `parse.js` as specified. `revealVoicing` must include the foreign bass at octave 3.
-- [ ] **Step 4:** `npm test`. Expected: all pass, including the 12 originals.
-- [ ] **Step 5:** Commit: `feat(theory): extended chords, symbol parser, essential-tone matching`.
+- [x] **Step 2:** `npm test`. Expected: the new tests FAIL (`parseChordSymbol` not found).
+- [x] **Step 3:** Implement the qualities, `withBass`, the `matches` options, and `parse.js` as specified. `revealVoicing` must include the foreign bass at octave 3.
+- [x] **Step 4:** `npm test`. Expected: all pass, including the 12 originals.
+- [x] **Step 5:** Commit: `feat(theory): extended chords, symbol parser, essential-tone matching`.
 
 ---
 
@@ -166,7 +166,7 @@ Algorithms (not fixed by the tests alone):
 - **loopFamily:** represent each chord as `(rootPc − relMajorTonicPc) mod 12` plus a triad class (`M`/`m`/`d`/`o`), where `relMajorTonicPc` = tonic for major and tonic + 3 for minor. Generate all rotations of the token list. `id` = the lexicographically smallest rotation joined with `-`. `label` = that rotation rendered as major-key numerals (`I-V-vi-IV`).
 - **upperVoiceMove:** drop the lowest note of each chord. For each remaining note in `next`, take its smallest distance to any remaining note in `prev`. Return the max (0 if either side has < 1 upper note).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 const C = { tonic: 'C', mode: 'major' }, Am = { tonic: 'A', mode: 'minor' };
@@ -207,10 +207,10 @@ test('voice leading distance', () => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL (modules missing).
-- [ ] **Step 3:** Implement `roman.js` and `voicing.js` per the algorithms above.
-- [ ] **Step 4:** `npm test`. Expected: all pass.
-- [ ] **Step 5:** Commit: `feat(theory): roman numerals, loop families, voice-leading distance`.
+- [x] **Step 2:** `npm test`. Expected: FAIL (modules missing).
+- [x] **Step 3:** Implement `roman.js` and `voicing.js` per the algorithms above.
+- [x] **Step 4:** `npm test`. Expected: all pass.
+- [x] **Step 5:** Commit: `feat(theory): roman numerals, loop families, voice-leading distance`.
 
 ---
 
@@ -232,7 +232,7 @@ test('voice leading distance', () => {
   - `weakest(stats, { prefix = '', count = 5 } = {}) -> [{ key, n, ema, lastMs }]`
 - Item keys are namespaced: `chord:<id>`, `prog:<familyId>`, `hook:<songId>/<i>`, `rhythm:<id>`, `style:<id>`.
 
-- [ ] **Step 1: Rewrite the scheduler tests**
+- [x] **Step 1: Rewrite the scheduler tests**
 
 ```js
 test('score from time', () => {
@@ -255,10 +255,10 @@ test('weakest filters by prefix', () => {
 test('pickNext respects tooSimilar', () => { /* existing 500-iteration test, ported to keyOf/tooSimilar */ });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Implement. Then update `src/views/drill.js` to record `chord:<id>` with `scoreFromTime(ms, TARGETS.chord)`, `withHint`, `SKIP_SCORE`, and show `weakest(..., {prefix:'chord:'})` using `lastMs`/score. Use a new storage key `chord-drill:v2` (old v1 stats are ignored, per spec).
-- [ ] **Step 4:** `npm test` passes. In the browser, the drill still records and shows the weakest list.
-- [ ] **Step 5:** Commit: `feat(core): score-based scheduler with namespaced items`.
+- [x] **Step 2:** `npm test`. Expected: FAIL.
+- [x] **Step 3:** Implement. Then update `src/views/drill.js` to record `chord:<id>` with `scoreFromTime(ms, TARGETS.chord)`, `withHint`, `SKIP_SCORE`, and show `weakest(..., {prefix:'chord:'})` using `lastMs`/score. Use a new storage key `chord-drill:v2` (old v1 stats are ignored, per spec).
+- [x] **Step 4:** `npm test` passes. In the browser, the drill still records and shows the weakest list.
+- [x] **Step 5:** Commit: `feat(core): score-based scheduler with namespaced items`.
 
 ---
 
@@ -277,7 +277,7 @@ test('pickNext respects tooSimilar', () => { /* existing 500-iteration test, por
 - On an input's `statechange` to `disconnected`: call `releaseSource(held, 'midi')`, emit `change`, and update the status text to `MIDI device disconnected.`
 - Input and output selections persist via `localStorage` (`hub:midi`), wrapped in try/catch.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 test('parse note on/off/pedal', () => {
@@ -295,10 +295,10 @@ test('releaseSource only drops that source', () => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Implement. `send` is a no-op without a selected output.
-- [ ] **Step 4:** `npm test` passes. In the browser, the drill still works via QWERTY. The status shows `MIDI permission denied` or `No MIDI device found` when no device is attached.
-- [ ] **Step 5:** Commit: `feat(core): midi event stream, output, device selection, disconnect release`.
+- [x] **Step 2:** `npm test`. Expected: FAIL.
+- [x] **Step 3:** Implement. `send` is a no-op without a selected output.
+- [x] **Step 4:** `npm test` passes. In the browser, the drill still works via QWERTY. The status shows `MIDI permission denied` or `No MIDI device found` when no device is attached.
+- [x] **Step 5:** Commit: `feat(core): midi event stream, output, device selection, disconnect release`.
 
 ---
 
@@ -318,11 +318,11 @@ test('releaseSource only drops that source', () => {
   - The drone always uses the browser (a soft sustained low tonic + fifth). The metronome always uses the browser (short click; accent on beat 1).
   - Browsers need a user gesture before audio: start the AudioContext / `Tone.start()` on the first key, click, or MIDI note.
 
-- [ ] **Step 1:** Implement `sound.js`. Wire the drill: QWERTY/mouse notes call `sound.echo(held)` instead of `synth.sync`.
-- [ ] **Step 2:** Browser check: in the devtools console, run `ctx.sound.playNotes([60,64,67])` (expose `window.ctx` only when `location.hostname === 'localhost'`). Expected: a piano-sampled C major, and `await ctx.sound.ready` → `'sampler'`.
-- [ ] **Step 3 (Review Focus #4):** In devtools, block the request URL pattern `tonejs.github.io` and reload. Expected: `ready` → `'fallback'`, and `playNotes` still sounds (triangle synth).
-- [ ] **Step 4:** Check that `metronome.start(90)` clicks with an accented downbeat and `drone.start(0)` sustains until `stop()`.
-- [ ] **Step 5:** Commit: `feat(core): sound engine with sampler, midi-out, drone, metronome, fallback`.
+- [x] **Step 1:** Implement `sound.js`. Wire the drill: QWERTY/mouse notes call `sound.echo(held)` instead of `synth.sync`.
+- [x] **Step 2:** Browser check: in the devtools console, run `ctx.sound.playNotes([60,64,67])` (expose `window.ctx` only when `location.hostname === 'localhost'`). Expected: a piano-sampled C major, and `await ctx.sound.ready` → `'sampler'`.
+- [x] **Step 3 (Review Focus #4):** In devtools, block the request URL pattern `tonejs.github.io` and reload. Expected: `ready` → `'fallback'`, and `playNotes` still sounds (triangle synth).
+- [x] **Step 4:** Check that `metronome.start(90)` clicks with an accented downbeat and `drone.start(0)` sustains until `stop()`.
+- [x] **Step 5:** Commit: `feat(core): sound engine with sampler, midi-out, drone, metronome, fallback`.
 
 ---
 
@@ -342,9 +342,9 @@ test('releaseSource only drops that source', () => {
 - Header: app name (link to `#/`), MIDI status, input select, output select ("Prompts: Browser / <device>"), genre filter (multi-select of the 7 genres, stored in `settings.genres`, default all).
 - Home sketch from spec §5.1. Tiles: Song Studio, Name That Progression, Melody Echo, Style Lab, Lead Sheet Play-Along, Chord Drill, Progression Explorer, Song Library. The "Recent" strip shows a placeholder until Task 11.
 
-- [ ] **Step 1:** Implement the router, shell, and home. Move the drill DOM from `index.html` into `drill.js`'s `mount`.
-- [ ] **Step 2:** Browser check (chrome-devtools): emulate 1180×820 and 820×1180 (iPad Air) with `emulate`/`resize_page`. Expected: no horizontal scroll, header controls ≥ 44 px tall, chord symbol and on-screen keyboard fully visible. Then at desktop size: `#/` shows 8 tiles. Click Chord Drill → it works via QWERTY. Click the app name → home. Then visit `#/drill` again and confirm no duplicate keydown handlers: one Space press reveals the hint once, and `getEventListeners(window).keydown.length` is the same after 3 round-trips.
-- [ ] **Step 3:** `npm test` passes. Commit: `feat: app shell, router, home, chord drill view`.
+- [x] **Step 1:** Implement the router, shell, and home. Move the drill DOM from `index.html` into `drill.js`'s `mount`.
+- [x] **Step 2:** Browser check (chrome-devtools): emulate 1180×820 and 820×1180 (iPad Air) with `emulate`/`resize_page`. Expected: no horizontal scroll, header controls ≥ 44 px tall, chord symbol and on-screen keyboard fully visible. Then at desktop size: `#/` shows 8 tiles. Click Chord Drill → it works via QWERTY. Click the app name → home. Then visit `#/drill` again and confirm no duplicate keydown handlers: one Space press reveals the hint once, and `getEventListeners(window).keydown.length` is the same after 3 round-trips.
+- [x] **Step 3:** `npm test` passes. Commit: `feat: app shell, router, home, chord drill view`.
 - [ ] **Step 4: Deploy for the MIDI checkpoint. Ask the user first** (it creates a public GitHub repo): `gh repo create chord-drill --public --source=. --push`, then enable Pages from `main` / root (`gh api repos/{owner}/chord-drill/pages -X POST -f "source[branch]=main" -f "source[path]=/"`).
 - [ ] **Step 5: User checkpoint (≈5 min):** on the MacBook, connect the P-515 via USB, open the Pages URL in Chrome, and allow MIDI. Expected: the header shows the P-515. In Chord Drill, playing a chord turns it green. Choosing the P-515 as "Prompts" output and pressing Hint plays the hint notes through the piano (wire Hint → `sound.playNotes(revealVoicing(chord))`). Record the result in the commit or notes. **Do not start Task 8 until this works, or the failure is understood.**
   - **iPad part (optional, same session):** install Jazz-Soft's "Web MIDI Browser" from the App Store, connect the P-515 to the iPad by USB-C-to-USB-B, and open the Pages URL inside that app. Expected: same results as on the Mac. If it fails, note the error. The iPad then stays display-only, and the build continues (the user practices with MIDI on the laptop).
@@ -375,7 +375,7 @@ test('releaseSource only drops that source', () => {
   - `store.js` (browser only): `openStore() -> Promise<Store>`, `Store = { getSongs(), putSong(song), deleteSong(id), getPacks(), putPack(pack, sha?), deletePack(id), get(key), set(key, value), exportAll() -> object, importAll(data, { mode: 'merge'|'replace' }) }`. IndexedDB database `practice-hub` v1, stores `songs` (keyPath `id`), `packs` (keyPath `id`, record `{ id, sha, pack }`), and `kv`. `importAll` validates via `parseImport` before writing, in a single transaction. Backups include packs.
   - `library.js` (browser part): `loadLibrary(store) -> Promise<{ songs, errorsById: Map<string,string[]>, warnings: string[], reload() }>`, which fetches `data/seeds/index.json` (a list of file names) and each file (an array of raw songs), then calls `mergeLibrary(seeds, await store.getPacks(), await store.getSongs())`.
 
-- [ ] **Step 1: Write failing tests** (selection; implement all listed)
+- [x] **Step 1: Write failing tests** (selection; implement all listed)
 
 ```js
 test('normalizeSong fills defaults', () => {
@@ -438,10 +438,10 @@ test('applyTaps / shiftOccurrence', () => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Implement the pure modules, then `store.js`.
-- [ ] **Step 4:** `npm test` passes. In the browser console: `const s = await openStore(); await s.set('t', 1); await s.get('t')` → `1`. `importAll` with a corrupt object leaves `get('t')` at `1`.
-- [ ] **Step 5:** Commit: `feat(library): song schema, merge, tap-sync helpers, indexeddb store, export/import`.
+- [x] **Step 2:** `npm test`. Expected: FAIL.
+- [x] **Step 3:** Implement the pure modules, then `store.js`.
+- [x] **Step 4:** `npm test` passes. In the browser console: `const s = await openStore(); await s.set('t', 1); await s.get('t')` → `1`. `importAll` with a corrupt object leaves `get('t')` at `1`.
+- [x] **Step 5:** Commit: `feat(library): song schema, merge, tap-sync helpers, indexeddb store, export/import`.
 
 ---
 
@@ -464,9 +464,9 @@ test('applyTaps / shiftOccurrence', () => {
   - YouTube: a paste box (`parseYouTubeId`) and a "Find on YouTube" link (`https://www.youtube.com/results?search_query=<artist title>` in a new tab). With no id: tap-sync is disabled, with the text "Add a YouTube link to sync". When the video can't be embedded: show "Open on YouTube", and tap-sync is disabled with the text "This video can't be embedded; try another upload".
   - Tap-sync panel: choose a form occurrence → play (rate 1× or 0.75×) → Space at each chord change → Stop → `applyTaps` (show the warning if any) → store into `form[i]`. Also "Copy timing from previous <section>" → `shiftOccurrence` at the current video time.
 
-- [ ] **Step 1:** Write the `parseYouTubeId` tests (the 6 forms above + `'hello'` → `null`), run them (FAIL), implement, run (PASS).
-- [ ] **Step 2:** Implement `youtube.js` and both views.
-- [ ] **Step 3: Browser checks**
+- [x] **Step 1:** Write the `parseYouTubeId` tests (the 6 forms above + `'hello'` → `null`), run them (FAIL), implement, run (PASS).
+- [x] **Step 2:** Implement `youtube.js` and both views.
+- [x] **Step 3: Browser checks**
   - Create a song with the bars `C G` / `Am F`, then save and reload. Expected: it's still in the list after reload.
   - Type `Bbmaj7#11` in a bar. Expected: an inline error, and Save keeps the song but shows the `has errors` badge.
   - No YouTube id → tap-sync disabled with the reason shown (Review Focus #5).
@@ -474,7 +474,7 @@ test('applyTaps / shiftOccurrence', () => {
   - Export, then import that file in replace mode → same songs. Import a `.txt` file → refused with a message, and data unchanged.
   - Import a small test pack (one hook for `let-it-be` once seeds exist, or for the song created above) → the `has melody` badge appears. Remove the pack → the badge disappears.
   - Sync with an empty token → a clear error, nothing else changes.
-- [ ] **Step 4:** `npm test` passes. Commit: `feat: song library and editor with youtube tap-sync`.
+- [x] **Step 4:** `npm test` passes. Commit: `feat: song library and editor with youtube tap-sync`.
 
 ---
 
@@ -500,7 +500,7 @@ Songs (7 per genre). Write each from memory as best effort: key, bpm, sections w
 
 Prefer the original recording's key. If unsure of a section, include fewer sections rather than guessing a whole song.
 
-- [ ] **Step 1: Write the seed test (fails, no files yet)**
+- [x] **Step 1: Write the seed test (fails, no files yet)**
 
 ```js
 test('all seeds load cleanly', async () => {
@@ -526,11 +526,11 @@ test('private seed pack is valid when present', async (t) => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL (`ENOENT`).
-- [ ] **Step 3:** Write the 7 genre files + `index.json`, then the private pack.
-- [ ] **Step 4:** Write `docs/adding-content.md` (≤ 1 page): pack format with a minimal example, where seed charts go vs. where melodies go, the layering order, how to validate (`npm test` checks every file in `private/packs/`, so generalise the pack test to loop over that folder), and how to publish a pack (push to `keys-n-ears-content/packs/`, then Sync in the app; or Import the file).
-- [ ] **Step 5:** `npm test` passes. Check `git status --ignored` shows `private/` as ignored and `git ls-files | grep private` prints nothing. In the browser, `#/library` lists 49 songs, all with the `unverified` badge; the genre filter `K-pop` shows 7. Import the private pack → most songs show `has melody`.
-- [ ] **Step 6:** Commit (public files only): `feat(data): 49 seed charts across 7 genres + content guide`.
+- [x] **Step 2:** `npm test`. Expected: FAIL (`ENOENT`).
+- [x] **Step 3:** Write the 7 genre files + `index.json`, then the private pack.
+- [x] **Step 4:** Write `docs/adding-content.md` (≤ 1 page): pack format with a minimal example, where seed charts go vs. where melodies go, the layering order, how to validate (`npm test` checks every file in `private/packs/`, so generalise the pack test to loop over that folder), and how to publish a pack (push to `keys-n-ears-content/packs/`, then Sync in the app; or Import the file).
+- [x] **Step 5:** `npm test` passes. Check `git status --ignored` shows `private/` as ignored and `git ls-files | grep private` prints nothing. In the browser, `#/library` lists 49 songs, all with the `unverified` badge; the genre filter `K-pop` shows 7. Import the private pack → most songs show `has melody`.
+- [x] **Step 6:** Commit (public files only): `feat(data): 49 seed charts across 7 genres + content guide`.
 - [ ] **Step 7: Ask the user first** (creates a private GitHub repo): `gh repo create keys-n-ears-content --private`, then commit `packs/2026-11-18-seed-hooks.json` to it and push. Tell the user how to make the read-only token: GitHub → Settings → Developer settings → Fine-grained tokens → repository access: only `keys-n-ears-content` → Contents: Read-only. They paste it into the app's Content settings and press Sync.
 
 ---
@@ -551,7 +551,7 @@ test('private seed pack is valid when present', async (t) => {
 - Drill settings additions: family `extended` (label `Extended (9, 11, 13, alt)`), "Strict voicing" toggle (passed as `strict` to `matches`), pool source `All chords | From my songs` (songs filtered by the global genre filter), mode `Single chords | Voice leading`.
   - Voice-leading mode: walks a random song's progression one chord at a time and shows the next chord's symbol smaller to the right. A correct answer must match **and** satisfy `voiceLeadOk` against the notes held for the previous correct chord. If it matches but jumps too far, show "Right chord, smoother move?" and don't advance.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 test('addActivity counts unique minutes per day', () => {
@@ -572,8 +572,8 @@ test('voiceLeadOk threshold', () => {
 });
 ```
 
-- [ ] **Step 2:** `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Implement the modules and wire the views.
-- [ ] **Step 4: Browser checks:** play a few chords → home shows today's minutes ≥ 1. With "From my songs" + genre `Jazz`, the drill shows only chords from jazz seeds (e.g. `Cm7`, `F7`, `B♭maj7`). Voice-leading mode with `C G Am F`: playing C (`c e g` area) then a G in a far-away inversion shows "Right chord, smoother move?". Set a song to "learning" in the Library → it appears under home "Recent" after it's practiced.
-- [ ] **Step 5:** `npm test` passes. Commit: `feat(drill): song-based pool, extended chords, strict mode, voice leading; practice log and song status`.
+- [x] **Step 2:** `npm test`. Expected: FAIL.
+- [x] **Step 3:** Implement the modules and wire the views.
+- [x] **Step 4: Browser checks:** play a few chords → home shows today's minutes ≥ 1. With "From my songs" + genre `Jazz`, the drill shows only chords from jazz seeds (e.g. `Cm7`, `F7`, `B♭maj7`). Voice-leading mode with `C G Am F`: playing C (`c e g` area) then a G in a far-away inversion shows "Right chord, smoother move?". Set a song to "learning" in the Library → it appears under home "Recent" after it's practiced.
+- [x] **Step 5:** `npm test` passes. Commit: `feat(drill): song-based pool, extended chords, strict mode, voice leading; practice log and song status`.
 - [ ] **Step 6:** Push (`git push`). Pages updates. Tell the user the foundation is live and that Plan 2 (Song Studio + Name That Progression) is next.
