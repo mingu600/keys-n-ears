@@ -169,3 +169,13 @@ export function repoOwnerFromHost(host) {
 export const validFlag = (f) =>
   !!f && typeof f === 'object' && typeof f.id === 'string' && typeof f.songId === 'string' &&
   Array.isArray(f.heard) && typeof f.at === 'string';
+
+// A chords step counts as finished for "what got better" when every slot is locked (right or revealed) and the
+// player played more than half of the playable slots (presets such as N.C. don't count either way).
+export function sectionEarned(round) {
+  const playable = round.filter((r) => r.target?.chord && !r.preset);
+  if (!playable.length) return false;
+  if (!round.every((r) => r.status === 'right' || r.status === 'revealed')) return false;
+  const played = playable.filter((r) => r.status === 'right' && !r.revealed).length;
+  return played * 2 > playable.length;
+}

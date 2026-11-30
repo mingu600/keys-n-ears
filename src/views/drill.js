@@ -6,6 +6,7 @@ import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture } from './drill-logic.js';
 import { makeSlip, appendSlip } from '../core/slips.js';
+import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
 
 const STORE_KEY = 'chord-drill:v2';
 const ADVANCE_DELAY_MS = 350;
@@ -54,6 +55,7 @@ export function mount(el, params, ctx) {
   let advanceTimer = null;
   const capture = createSlipCapture(); // notes held together, emitted when every key is released
   let slipWrite = Promise.resolve(); // chained so quick slips don't overwrite each other
+  let progressWrite = Promise.resolve(); // same for the weekly progress log
 
   const saved = load();
   const state = {
@@ -177,7 +179,16 @@ export function mount(el, params, ctx) {
     const ms = performance.now() - state.shownAt;
     const { timed, score } = answerScore(ms, TARGETS.chord, { untimed: state.untimed, usedHint: state.usedHint });
     const message = state.usedHint ? 'Got it (hint used)' : timed ? `${(ms / 1000).toFixed(2)}s` : 'Got it (not timed)';
+    if (timed && !state.usedHint) logTime(state.current.id, ms);
     finish(score, timed ? ms : null, message);
+  }
+
+  // Timed, unhinted answers feed Home's "what got better" card. Skips never come through here.
+  function logTime(chordId, ms) {
+    if (!ctx.store) return;
+    const at = new Date();
+    progressWrite = progressWrite.then(() => updateProgressLog(ctx.store, (l) => addDrillTime(l, chordId, ms, at)))
+      .catch((e) => console.error('drill time not saved', e));
   }
 
   // score null = don't touch the stats; rawMs null = untimed, kept out of the average.

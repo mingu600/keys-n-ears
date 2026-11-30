@@ -28,8 +28,9 @@ import {
   CORE_LOOPS, pickTonic, buildLoop, slotsFromChords, matchCoreLoop, sequenceEvents,
   loopKey, openLoops, loopMode, loopStatus, songPool, songKey, isSolid, roundScore,
   openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing,
-  roundMode, scoredRound, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE,
+  roundMode, scoredRound, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE, newlyLearned,
 } from './progressions-logic.js';
+import { updateProgressLog, markLoopLearned } from '../core/progress-log.js';
 import { h, put } from './dom.js';
 
 const NTP_KEY = 'ntp:v1'; // { settings: { allLoops, allLevels, drone, nameIt }, stats }
@@ -302,6 +303,7 @@ function loopsTab(root, ctx) {
   let prevLoop = null;
   let prevTonic = null;
   let cur = null; // { loop, tonic, key, mode, chords }
+  let progressWrite = Promise.resolve(); // chained writes to the weekly progress log
   let droneTimer = null;
   let library = new Map(); // loop id -> [{ song, exact }] in the genre-filtered library (loopLibrary)
 
@@ -381,7 +383,15 @@ function loopsTab(root, ctx) {
   function endOfRound(result) {
     if (!alive || !cur) return;
     if (settings.drone) stopDrone(); // else the 2 s timer (or Play again's stop) already handles it
-    if (cur.scored) recordStat(loopKey(cur.loop.id, cur.mode), result.score);
+    if (cur.scored) {
+      const before = readNtp().stats;
+      const after = recordStat(loopKey(cur.loop.id, cur.mode), result.score);
+      if (ctx.store && newlyLearned(before, after, cur.loop.id)) {
+        const id = cur.loop.id, at = new Date();
+        progressWrite = progressWrite.then(() => updateProgressLog(ctx.store, (l) => markLoopLearned(l, id, at)))
+          .catch((e) => console.error('learned loop not saved', e));
+      }
+    }
     const songs = library.get(cur.loop.id) ?? [];
     put(endEl, h('div', { class: 'panel studio-solved' },
       h('h3', {}, result.revealed ? 'Revealed' : 'Got it!'),

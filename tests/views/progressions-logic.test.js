@@ -5,7 +5,7 @@ import {
   matchCoreLoop, promptVoicing, sequenceEvents,
   isSolid, openLoops, loopMode, loopKey, songKey, loopStatus, songPool, promptSlots,
   roundScore, QUALITY_LEVELS, openQualities, nameItScore, QUALITY_LABELS,
-  pickSingleChord, roundMode, scoredRound, loopLibrary, clearTarget,
+  pickSingleChord, roundMode, scoredRound, loopLibrary, clearTarget, newlyLearned,
 } from '../../src/views/progressions-logic.js';
 import { makeChord } from '../../src/theory/chords.js';
 import { toRoman } from '../../src/theory/roman.js';
@@ -233,4 +233,16 @@ test('scoredRound: surprise bass rounds on a chords-mode loop are not scored', (
   assert.equal(scoredRound(st, 'axis', 'bass'), false); // learned loop re-asked in bass: practice only
   assert.equal(scoredRound(st, 'axis', 'chords'), true);
   assert.equal(scoredRound(st, 'fifties', 'bass'), true); // still learning its bass: scored
+});
+
+test('newlyLearned: only the step from not solid to solid on the chords key', () => {
+  const solidS = { n: 3, ema: 0.2 };
+  const weak = { n: 2, ema: 0.2 };
+  const k = loopKey('axis', 'chords');
+  assert.equal(newlyLearned({ [k]: weak }, { [k]: solidS }, 'axis'), true);
+  assert.equal(newlyLearned({}, { [k]: solidS }, 'axis'), true);
+  assert.equal(newlyLearned({ [k]: solidS }, { [k]: solidS }, 'axis'), false); // already solid before
+  assert.equal(newlyLearned({ [k]: weak }, { [k]: weak }, 'axis'), false);
+  const bass = loopKey('axis', 'bass');
+  assert.equal(newlyLearned({}, { [bass]: solidS }, 'axis'), false); // bass step does not count
 });

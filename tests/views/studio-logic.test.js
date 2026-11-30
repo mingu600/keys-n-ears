@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey,
   buildSlots, checkKey, checkBass, checkChord, checkRound,
-  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText, validFlag, issueUrl, repoOwnerFromHost,
+  createChordCapture, slotScore, applyStats, sectionEarned, makeFlag, upsertFlag, removeFlag, flagsText, validFlag, issueUrl, repoOwnerFromHost,
 } from '../../src/views/studio-logic.js';
 
 const song = (extra = {}) => ({
@@ -212,4 +212,16 @@ test('issueUrl pluralises, dates by the newest flag, and caps the body', () => {
 test('repoOwnerFromHost reads the owner from a GitHub Pages host', () => {
   assert.equal(repoOwnerFromHost('mingu600.github.io'), 'mingu600');
   assert.equal(repoOwnerFromHost('localhost'), null);
+});
+
+const earnSlot = (status, extra = {}) => ({ target: { chord: { id: 'C' } }, status, revealed: status === 'revealed', overridden: false, preset: false, ...extra });
+const presetSlot = () => ({ target: { chord: null }, status: 'right', revealed: false, overridden: false, preset: true });
+test('sectionEarned: all locked and more than half played by the user', () => {
+  assert.equal(sectionEarned([earnSlot('right'), earnSlot('right'), earnSlot('revealed')]), true);
+  assert.equal(sectionEarned([earnSlot('right'), earnSlot('revealed')]), false); // exactly half
+  assert.equal(sectionEarned([earnSlot('right'), earnSlot('right'), earnSlot('wrong')]), false); // not all locked
+  assert.equal(sectionEarned([earnSlot('right', { overridden: true }), earnSlot('right')]), true); // override = played
+  assert.equal(sectionEarned([presetSlot()]), false); // nothing playable
+  assert.equal(sectionEarned([presetSlot(), earnSlot('right')]), true); // presets ignored
+  assert.equal(sectionEarned([]), false);
 });

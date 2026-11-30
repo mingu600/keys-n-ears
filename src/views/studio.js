@@ -9,9 +9,10 @@ import { toRoman } from '../theory/roman.js';
 import { songProgressions } from '../library/schema.js';
 import {
   formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey, buildSlots,
-  checkKey, checkBass, checkChord, checkRound, createChordCapture, slotScore, applyStats, makeFlag, upsertFlag,
+  checkKey, checkBass, checkChord, checkRound, createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, sectionEarned,
 } from './studio-logic.js';
 import { h, put } from './dom.js';
+import { updateProgressLog, markSectionFinished } from '../core/progress-log.js';
 
 const RATES = [0.5, 0.75, 1];
 const PIANO_GAP_MS = 1000;
@@ -247,6 +248,8 @@ function songPage(root, id, ctx) {
   let capture = createChordCapture();
   let viewKey = '';
   let roundMsg = '';
+  const earned = new Set(); // sections already sent to the weekly progress log this visit
+  let progressWrite = Promise.resolve();
   const locked = (r) => r.status === 'right' || r.status === 'revealed';
   const fresh = (target) => ({ target, answer: null, played: null, status: 'empty', firstCheck: null, helped: false, revealed: false, overridden: false, preset: false });
 
@@ -488,6 +491,12 @@ function songPage(root, id, ctx) {
       roundMsg ? h('p', { role: 'status', class: 'muted' }, roundMsg) : null);
     if (step === 'key' && round[0].status === 'right') steps.append(h('p', {}, `The key is ${answerText('key', round[0].target)}.`));
     if (step === 'chords' && done) steps.append(solvedPanel(info, round));
+    if (step === 'chords' && done && ctx.store && !earned.has(info.name) && sectionEarned(round)) {
+      earned.add(info.name);
+      const name = info.name, at = new Date();
+      progressWrite = progressWrite.then(() => updateProgressLog(ctx.store, (l) => markSectionFinished(l, song.id, name, at)))
+        .catch((e) => console.error('finished section not saved', e));
+    }
   }
 
   const offNote = ctx.midi.on('note', ({ type, note }) => {

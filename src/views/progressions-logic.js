@@ -85,6 +85,10 @@ export function openLoops(stats, { all = false } = {}) {
   return open;
 }
 
+// A loop is learned when its chords key reaches solid; true only on the round that gets it there.
+export const newlyLearned = (before, after, id) =>
+  !isSolid(before, loopKey(id, 'chords')) && isSolid(after, loopKey(id, 'chords'));
+
 export const loopMode = (stats, id) => (isSolid(stats, loopKey(id, 'bass')) ? 'chords' : 'bass');
 
 // The mode a round is actually asked in. While any open loop is still in bass mode, a loop already in chords mode
