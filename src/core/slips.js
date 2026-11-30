@@ -63,3 +63,41 @@ export async function appendSlip(store, slip, cap = 500) {
   await store.set(KV_KEY, next);
   return next;
 }
+
+// ---------- Fix my slips: per-quality clean runs retire a slip ----------
+export const RUNS_KEY = 'chordSlipRuns'; // { [quality]: { clean: number } }
+export const FIX_AFTER = 3;
+
+const cleanOf = (runs, quality) => {
+  const n = runs && typeof runs === 'object' ? runs[quality]?.clean : 0;
+  return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+};
+
+// Qualities whose usual slip is still active: ≥ `min` slips logged and fewer than `fixAfter` clean hits since.
+export function activeSlips(slips, runs, { min = 3, fixAfter = FIX_AFTER } = {}) {
+  return commonSlips(slips, { min, max: Infinity })
+    .filter((r) => cleanOf(runs, r.quality) < fixAfter)
+    .map(({ quality, label, item }) => ({ quality, label, item }));
+}
+
+// A slip item as a reminder shown before the prompt.
+export function watchText(item) {
+  if (item === 'wrong bass') return 'watch the bass';
+  let m;
+  if ((m = /^missing (.+)$/.exec(item))) return `watch the ${m[1]}`;
+  if ((m = /^extra (.+)$/.exec(item))) return `no ${m[1]}`;
+  if ((m = /^(.+) instead of (.+)$/.exec(item))) return `${m[2]}, not ${m[1]}`;
+  return item;
+}
+
+// Clean hit adds one to the quality's run; a slip resets it.
+export function bumpRun(runs, quality, clean) {
+  const base = runs && typeof runs === 'object' && !Array.isArray(runs) ? runs : {};
+  return { ...base, [quality]: { clean: clean ? cleanOf(base, quality) + 1 : 0 } };
+}
+
+export async function updateRun(store, quality, clean) {
+  const next = bumpRun(await store.get(RUNS_KEY), quality, clean);
+  await store.set(RUNS_KEY, next);
+  return next;
+}

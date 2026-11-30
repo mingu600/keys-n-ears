@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeSlip, slipItems, commonSlips, appendSlip } from '../../src/core/slips.js';
+import { makeSlip, slipItems, commonSlips, appendSlip, activeSlips, watchText, bumpRun, updateRun } from '../../src/core/slips.js';
 import { makeChord, chordDiff } from '../../src/theory/chords.js';
 
 const slip = (quality, missing, extra = [], wrongBass = false, at = '2026-11-29T10:00:00Z') =>
@@ -48,4 +48,42 @@ test('appendSlip keeps the latest 500 and tolerates bad data', async () => {
   assert.equal(kv.chordSlips.length, 500);
   assert.equal(kv.chordSlips.at(-1).quality, 'maj');
   assert.deepEqual(kv.chordSlips[0].missing, ['1']);
+});
+
+test('activeSlips: qualities with ≥3 slips and run < 3', () => {
+  const s = [...Array(3)].map(() => slip('m7', ['♭7'])).concat([...Array(3)].map(() => slip('dim', ['♭5'], ['5'])));
+  assert.deepEqual(activeSlips(s, { dim: { clean: 3 }, m7: { clean: 2 } }),
+    [{ quality: 'm7', label: 'm7', item: 'missing ♭7' }]);
+  assert.deepEqual(activeSlips(s.slice(0, 2), {}), []);
+});
+
+test('activeSlips is not capped at 5', () => {
+  const many = ['m', 'm7', '7', 'dim', 'aug', 'sus2'].flatMap((q) => [...Array(3)].map(() => slip(q, ['root'])));
+  assert.equal(activeSlips(many, {}).length, 6);
+});
+
+test('activeSlips ignores bad runs', () => {
+  const s = [...Array(3)].map(() => slip('m7', ['♭7']));
+  assert.equal(activeSlips(s, null).length, 1);
+  assert.equal(activeSlips(s, { m7: { clean: 'x' } }).length, 1);
+});
+
+test('watchText rewrites slip items', () => {
+  assert.equal(watchText('missing ♭7'), 'watch the ♭7');
+  assert.equal(watchText('5 instead of ♭5'), '♭5, not 5');
+  assert.equal(watchText('extra 9'), 'no 9');
+  assert.equal(watchText('wrong bass'), 'watch the bass');
+});
+
+test('bumpRun counts clean hits and resets on a slip', () => {
+  assert.deepEqual(bumpRun({}, 'm7', true), { m7: { clean: 1 } });
+  assert.deepEqual(bumpRun({ m7: { clean: 2 }, dim: { clean: 1 } }, 'm7', false), { m7: { clean: 0 }, dim: { clean: 1 } });
+  assert.deepEqual(bumpRun(null, 'm7', true), { m7: { clean: 1 } });
+});
+
+test('updateRun reads, bumps and writes chordSlipRuns', async () => {
+  const kv = new Map([['chordSlipRuns', { m7: { clean: 1 } }]]);
+  const store = { get: async (k) => kv.get(k), set: async (k, v) => kv.set(k, v) };
+  assert.deepEqual(await updateRun(store, 'm7', true), { m7: { clean: 2 } });
+  assert.deepEqual(kv.get('chordSlipRuns'), { m7: { clean: 2 } });
 });
