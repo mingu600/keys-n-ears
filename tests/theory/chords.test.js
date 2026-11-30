@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spellInterval, makeChord, buildPool, matches, revealVoicing, QUALITIES } from '../../src/theory/chords.js';
+import { spellInterval, makeChord, buildPool, matches, revealVoicing, QUALITIES, FAMILIES, chordDiff } from '../../src/theory/chords.js';
 import { parseChordSymbol } from '../../src/theory/parse.js';
 
 test('spells chord tones with correct letters', () => {
@@ -94,4 +94,34 @@ test('strict mode requires every tone including the 5th', () => {
   assert.ok(matches(g7, [43, 59, 65]));
   assert.ok(!matches(g7, [43, 59, 65], { strict: true }));
   assert.ok(matches(g7, [43, 59, 62, 65], { strict: true }));
+});
+
+test('chordDiff names missing and extra tones by role', () => {
+  const c = makeChord('C', 'maj7');
+  assert.deepEqual(chordDiff(c, [60, 64, 67]), { missing: ['7'], extra: [], wrongBass: false });
+  assert.deepEqual(chordDiff(makeChord('C', 'dim'), [60, 63, 67]), { missing: ['♭5'], extra: ['5'], wrongBass: false });
+  assert.deepEqual(chordDiff(makeChord('C', 'm7'), [60, 64, 67, 70]), { missing: ['♭3'], extra: ['3'], wrongBass: false });
+});
+
+test('chordDiff follows lenient, strict and essential rules', () => {
+  assert.deepEqual(chordDiff(makeChord('C', 'maj7'), [60, 64, 71]).missing, []); // lenient drops 5th
+  assert.deepEqual(chordDiff(makeChord('C', 'maj7'), [60, 64, 71], { lenient: false }).missing, ['5']);
+  assert.deepEqual(chordDiff(makeChord('C', '9'), [64, 70, 74]).missing, []); // rootless shell ok
+  assert.deepEqual(chordDiff(makeChord('C', '9'), [64, 70, 74], { strict: true }).missing, ['root', '5']);
+  assert.deepEqual(chordDiff(makeChord('C', '9'), [60, 64, 70]).missing, ['9']);
+});
+
+test('chordDiff flags a wrong bass on slash chords', () => {
+  assert.equal(chordDiff(makeChord('C', 'maj', 1), [60, 64, 67]).wrongBass, true);
+  assert.equal(chordDiff(makeChord('C', 'maj', 1), [52, 60, 67]).wrongBass, false);
+});
+
+test('chordDiff is empty exactly when matches is true', () => {
+  const pool = buildPool({ families: Object.keys(FAMILIES), slash: true });
+  const sets = [[60, 64, 67], [60, 63, 67, 70], [60, 64, 70], [52, 60, 67], [62, 65, 69, 72], [64, 70, 74], []];
+  for (const chord of pool) for (const held of sets) for (const opts of [{}, { lenient: false }, { strict: true }]) {
+    const d = chordDiff(chord, held, opts);
+    const empty = !d.missing.length && !d.extra.length && !d.wrongBass;
+    assert.equal(empty, matches(chord, held, opts), `${chord.id} ${held} ${JSON.stringify(opts)}`);
+  }
 });

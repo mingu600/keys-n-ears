@@ -163,6 +163,43 @@ export function matches(chord, heldNotes, { lenient = true, strict = false } = {
   return true;
 }
 
+// Role names for tones, by semitones above the root (12+ for extensions).
+const ROLE_NAMES = {
+  0: 'root', 1: '♭2', 2: '2', 3: '♭3', 4: '3', 5: '4', 6: '♭5', 7: '5', 8: '♯5', 9: '6', 10: '♭7', 11: '7',
+  13: '♭9', 14: '9', 15: '♯9', 17: '11', 21: '13',
+};
+export const ROLE_PC = Object.fromEntries(Object.entries(ROLE_NAMES).map(([s, name]) => [name, Number(s) % 12]));
+
+export function roleLabel(semis) {
+  return ROLE_NAMES[semis] ?? ROLE_NAMES[semis % 12];
+}
+
+// Why held notes don't match a chord. Mirrors matches() rule for rule: an empty diff means a match.
+export function chordDiff(chord, heldNotes, { lenient = true, strict = false } = {}) {
+  const notes = [...heldNotes];
+  const heldPcs = new Set(notes.map((n) => n % 12));
+  const rootPc = chord.tones[0].pc;
+
+  const useEssential = chord.essential && !strict;
+  const canDropFifth = lenient && !strict && chord.tones.length >= 4;
+  const missingTones = chord.tones.filter((t) => {
+    if (heldPcs.has(t.pc)) return false;
+    if (useEssential) return chord.essential.has(t.pc);
+    const isPerfectFifth = t.semis === 7 && t.pc !== rootPc;
+    return !(canDropFifth && isPerfectFifth);
+  });
+  const missing = missingTones.sort((a, b) => a.semis - b.semis).map((t) => roleLabel(t.semis));
+
+  const extra = [...heldPcs]
+    .filter((pc) => !chord.pcs.has(pc) && pc !== chord.bassPc)
+    .map((pc) => (pc - rootPc + 12) % 12)
+    .sort((a, b) => a - b)
+    .map(roleLabel);
+
+  const wrongBass = chord.bassPc !== null && notes.length > 0 && Math.min(...notes) % 12 !== chord.bassPc;
+  return { missing, extra, wrongBass };
+}
+
 // A concrete voicing to show when the player asks for a hint.
 // Bass note in octave 3 for slash chords, chord tones stacked up from octave 4.
 export function revealVoicing(chord) {
