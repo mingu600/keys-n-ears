@@ -2,7 +2,7 @@ import { minutesOn, recentSongIds } from '../core/practice-log.js';
 import { h, put } from './dom.js';
 
 const TILES = [
-  { title: 'Song Studio', desc: 'Build and arrange your own songs.' },
+  { title: 'Song Studio', desc: 'Work out real songs by ear.', href: '#/studio' },
   { title: 'Name That Progression', desc: 'Hear it, name the Roman numerals.' },
   { title: 'Melody Echo', desc: 'Listen, then play the melody back.' },
   { title: 'Style Lab', desc: 'Same chords, different genres.' },

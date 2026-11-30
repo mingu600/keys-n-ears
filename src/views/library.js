@@ -2,6 +2,7 @@ import { filterByGenre, parsePack, parseImport, withoutToken, keepToken, pickLoc
 import { syncPacks } from '../core/github-sync.js';
 import { h, download } from './dom.js';
 import { STATUSES, updateSongStatus } from '../core/practice-log.js';
+import { flagsText, removeFlag } from './studio-logic.js';
 
 const badge = (text, cls = '', title = '') => h('span', { class: `badge ${cls}`, title }, text);
 
@@ -15,6 +16,8 @@ export function mount(el, params, ctx) {
   let alive = true;
   let packs = [];
   let songStatus = {};
+  let flags = [];
+  let copyState = ''; // '', 'copied' or 'failed'
 
   const onGenres = () => renderList();
   window.addEventListener('hub:genres', onGenres);
@@ -39,6 +42,7 @@ export function mount(el, params, ctx) {
     if (pendingImport) root.append(importChoice());
     root.append(h('ul', { class: 'song-list', id: 'song-list' }));
     renderList();
+    if (flags.length) root.append(flagsPanel());
     root.append(notes());
     root.append(contentSettings());
   }
@@ -74,10 +78,11 @@ export function mount(el, params, ctx) {
     if (!synced) badges.push(badge('needs sync', 'warn'));
     if (errs.length) badges.push(badge('has errors', 'warn', errs.join('\n')));
     if ((s.hooks ?? []).length) badges.push(badge('has melody', 'good'));
+    if (flags.some((f) => f.songId === s.id)) badges.push(badge('flagged', 'warn', 'You disagreed with a chord in this chart'));
     const meta = [s.artist, (s.genres ?? []).join(', '), s.key ? `${s.key.tonic} ${s.key.mode}` : ''].filter(Boolean).join(' · ');
     const li = h('li', { class: 'song' },
       h('div', {}, h('h2', {}, s.title ?? '(untitled)'), h('div', { class: 'muted' }, meta), h('div', {}, badges)),
-      h('div', { class: 'row' }, statusSelect(s), h('a', { class: 'button', href: `#/song/${encodeURIComponent(s.id)}/edit` }, 'Edit')));
+      h('div', { class: 'row' }, statusSelect(s), h('a', { class: 'button', href: `#/studio/${encodeURIComponent(s.id)}` }, 'Open in Studio'), h('a', { class: 'button', href: `#/song/${encodeURIComponent(s.id)}/edit` }, 'Edit')));
     if (errs.length) {
       const d = h('details', {}, h('summary', {}, 'Errors'), h('ul', {}, errs.map((e) => h('li', { class: 'err' }, e))));
       li.append(d);
@@ -93,6 +98,35 @@ export function mount(el, params, ctx) {
     } }, STATUSES.map((v) => h('option', { value: v }, v)));
     sel.value = songStatus[s.id]?.status ?? 'new';
     return sel;
+  }
+
+  function flagsPanel() {
+    const all = flagsText(flags);
+    const box = h('section', { class: 'panel flags' }, h('h2', {}, 'Flagged chords'),
+      h('ul', { class: 'song-list' }, flags.map((f) => h('li', { class: 'song' },
+        h('div', { class: 'flag-text' }, flagsText([f]).split('\n').slice(1).join('\n')),
+        h('button', { type: 'button', onclick: () => clearFlag(f.id) }, 'Clear')))),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: copyFlags }, copyState === 'copied' ? 'Copied' : 'Copy for Claude')));
+    if (copyState === 'failed') {
+      const ta = h('textarea', { readonly: true, 'aria-label': 'Flagged chords text', onfocus: (e) => e.target.select() }, all);
+      box.append(h('p', { class: 'muted' }, 'Could not copy automatically. Select and copy this text:'), ta);
+    }
+    return box;
+  }
+
+  async function copyFlags() {
+    try { await navigator.clipboard.writeText(flagsText(flags)); copyState = 'copied'; } catch { copyState = 'failed'; }
+    if (alive) render();
+  }
+
+  async function clearFlag(id) {
+    try {
+      const cur = await ctx.store.get('chartFlags'); // read-modify-write: flags saved elsewhere survive
+      flags = removeFlag(Array.isArray(cur) ? cur : [], id);
+      await ctx.store.set('chartFlags', flags);
+      copyState = '';
+    } catch (err) { message = `Could not clear flag: ${err.message}`; }
+    if (alive) render();
   }
 
   function notes() {
@@ -224,6 +258,7 @@ export function mount(el, params, ctx) {
 
   (async () => {
     try { if (ctx.store) songStatus = (await ctx.store.get('songStatus')) ?? {}; } catch { /* selects fall back to 'new' */ }
+    try { if (ctx.store) { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f : []; } } catch { /* no flags shown */ }
     try { if (ctx.store) packs = await ctx.store.getPacks(); } catch { /* render shows an error if the store is missing */ }
     if (alive) render();
   })();

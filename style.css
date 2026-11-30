@@ -280,3 +280,4 @@ select.status { font: inherit; }
 @media (prefers-color-scheme: dark) { .sky .cloud { opacity: .1; } .sky .note { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .sky .cloud { animation: none; } .sky .note { display: none; } .tile { transition: none; } }
 @media (max-width: 700px) { header { position: static; } }
+.flag-text { white-space: pre-wrap; font-size: 0.9rem; }
