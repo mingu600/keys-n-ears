@@ -18,14 +18,15 @@
 //   rc.check() / rc.reveal() / rc.endRound() / rc.clearLast() / rc.replay() / rc.stop() / rc.destroy()
 // The caller renders the key line, mode line and the round-end panel; it records stats in onEnd.
 import { isTextEntryTarget } from '../core/midi.js';
+import { createYouTube } from '../core/youtube.js';
 import { record, pickNext } from '../core/scheduler.js';
 import { filterByGenre } from '../library/library.js';
 import { parseNote } from '../theory/chords.js';
 import { toRoman } from '../theory/roman.js';
-import { checkBass, checkChord, checkRound, createChordCapture } from './studio-logic.js';
+import { checkBass, checkChord, checkRound, createChordCapture, formOf, marksFor, loopRange } from './studio-logic.js';
 import {
   CORE_LOOPS, pickTonic, buildLoop, slotsFromChords, matchCoreLoop, sequenceEvents,
-  loopKey, openLoops, loopMode, loopStatus, songPool, roundScore,
+  loopKey, openLoops, loopMode, loopStatus, songPool, songKey, isSolid, roundScore,
 } from './progressions-logic.js';
 import { h, put } from './dom.js';
 
@@ -288,7 +289,8 @@ export function mount(el, params, ctx) {
   el.appendChild(root);
   // Tabs are routes: switching remounts this view, so the cleanup below stops playback.
   if (tab === 'loops') return loopsTab(body, ctx);
-  body.append(h('p', { class: 'muted' }, tab === 'songs' ? 'Songs: coming next.' : 'Single chords: coming next.'));
+  if (tab === 'songs') return songsTab(body, ctx);
+  body.append(h('p', { class: 'muted' }, 'Single chords: coming next.'));
   return () => {};
 }
 
@@ -410,6 +412,238 @@ function loopsTab(root, ctx) {
   return () => {
     alive = false;
     rc.destroy();
+    stopDrone();
+    window.removeEventListener('hub:genres', onGenres);
+  };
+}
+
+// ---------- Songs tab ----------
+const watchUrl = (song) => (song.youtube?.id
+  ? `https://www.youtube.com/watch?v=${song.youtube.id}`
+  : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist ?? ''} ${song.title ?? ''}`.trim())}`);
+
+async function readKv(store, key, fallback) {
+  try { return (await store.get(key)) ?? fallback; } catch { return fallback; }
+}
+
+// The first occurrence of `section` in the song's form that has a marked start, or null.
+function clipFor(marksMap, song, section) {
+  if (!song.youtube?.id) return null;
+  const starts = marksFor(marksMap, song);
+  const index = formOf(song).findIndex((f, i) => f.section === section && starts[i] != null);
+  return index < 0 ? null : { ytId: song.youtube.id, starts, index };
+}
+
+function songsTab(root, ctx) {
+  let alive = true;
+  let settings = readNtp().settings;
+  let pool = [];
+  let marks = {};
+  let prev = null;
+  let cur = null; // { entry, mode, key, chords }
+  let rc = null;
+  let clip = null; // the "Hear the record" player of this round, created on first click
+  let droneTimer = null;
+
+  const keyLine = h('span', { class: 'ntp-key' });
+  const modeLine = h('p', { class: 'muted ntp-mode' });
+  const settingsRow = h('div', { class: 'row' });
+  const recordEl = h('div', { class: 'ntp-record' });
+  const endEl = h('div');
+  const game = h('div', {}, h('div', { class: 'row' }, keyLine, settingsRow), modeLine);
+  const roundBox = h('div');
+  const emptyEl = h('div', { hidden: true });
+  put(game, roundBox, recordEl, endEl);
+  put(root, emptyEl, game);
+
+  const clearDroneTimer = () => { clearTimeout(droneTimer); droneTimer = null; };
+  const stopDrone = () => { clearDroneTimer(); ctx.sound.drone.stop(); };
+
+  const modeOf = (stats, entry) => (isSolid(stats, songKey(entry.song.id, entry.section, 'bass')) ? 'chords' : 'bass');
+
+  function buildPool() {
+    try { pool = songPool(filterByGenre(ctx.library?.songs ?? [], ctx.settings?.genres ?? [])); } catch (e) { console.warn('song pool failed', e); pool = []; }
+  }
+
+  // ---------- record clip ----------
+  function destroyClip() {
+    if (!clip) return;
+    clip.dead = true;
+    clearInterval(clip.timer);
+    try { clip.player?.destroy(); } catch { /* already gone */ }
+    clip.box.remove();
+    clip = null;
+  }
+
+  function stopClip() {
+    if (!clip) return;
+    clearInterval(clip.timer);
+    try { clip.player?.pause(); } catch { /* player gone */ }
+  }
+
+  function clipFailed(c, text) {
+    if (clip !== c) return;
+    destroyClip();
+    recordEl.replaceChildren(h('p', { class: 'muted' }, text, ' ', h('a', { href: watchUrl(cur.entry.song), target: '_blank', rel: 'noopener' }, 'Listen on YouTube')));
+  }
+
+  function makeClip(info) {
+    const c = { info, dead: false, timer: 0, player: null, box: h('div', { class: 'yt ntp-yt' }) };
+    recordEl.append(c.box);
+    c.ready = (async () => {
+      let p;
+      try { p = await createYouTube(c.box); } catch (e) { clipFailed(c, `The YouTube player could not load (${e.message}).`); return null; }
+      if (c.dead) { p.destroy(); return null; }
+      c.player = p;
+      p.on('error', (code) => {
+        console.warn('YouTube player error', code);
+        clipFailed(c, code === 'not-embeddable' ? "This video can't be embedded here." : "This video can't be played here.");
+      });
+      // Seeking or playing before the video is cued fails with error 2, so wait for "cued" (5).
+      const cued = new Promise((resolve) => {
+        const off = p.on('state', (s) => { if (s === 5 || s === 1) { off(); resolve(); } });
+      });
+      p.load(info.ytId, info.starts[info.index]);
+      await cued;
+      return c.dead ? null : p;
+    })();
+    return c;
+  }
+
+  // Plays the marked clip once: seek to a, play, pause at b.
+  async function hearRecord(info) {
+    rc?.stop();
+    stopDrone();
+    if (!clip) clip = makeClip(info);
+    const c = clip;
+    const p = await c.ready;
+    if (!p || c.dead || clip !== c) return;
+    clearInterval(c.timer);
+    const r = loopRange(info.starts, info.index, Number(p.duration()) || Infinity);
+    if (!r) return;
+    p.seek(r.a);
+    p.play();
+    c.timer = setInterval(() => {
+      if (c.dead) { clearInterval(c.timer); return; }
+      let t = 0;
+      try { t = p.time(); } catch { return; }
+      if (t >= r.b) { clearInterval(c.timer); try { p.pause(); } catch { /* gone */ } }
+    }, 100);
+  }
+
+  function renderRecord() {
+    if (!cur) return;
+    const info = clipFor(marks, cur.entry.song, cur.entry.section);
+    if (!info) { destroyClip(); recordEl.replaceChildren(); return; }
+    const box = clip?.box;
+    recordEl.replaceChildren(
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { blurActive(); hearRecord(info); } }, '▶ Hear the record')));
+    if (box) recordEl.append(box);
+  }
+
+  // ---------- rounds ----------
+  function renderSettings() {
+    settingsRow.replaceChildren(toggle('Drone', settings.drone, (v) => {
+      settings = saveSetting('drone', v);
+      if (!cur || rc?.state?.ended) return;
+      if (v) { clearDroneTimer(); ctx.sound.drone.start(parseNote(cur.key.tonic).pc); } else stopDrone();
+    }));
+  }
+
+  function playFor(chords, pc) {
+    return () => {
+      stopClip();
+      clearDroneTimer();
+      ctx.sound.drone.start(pc);
+      const seq = ctx.sound.playSequence(sequenceEvents(chords));
+      if (!settings.drone || rc?.state?.ended) droneTimer = setTimeout(() => { droneTimer = null; ctx.sound.drone.stop(); }, DRONE_MS);
+      return { stop() { seq.stop(); stopDrone(); } };
+    };
+  }
+
+  function showEmpty() {
+    rc?.destroy();
+    rc = null;
+    roundBox.replaceChildren();
+    destroyClip();
+    stopDrone();
+    cur = null;
+    game.hidden = true;
+    emptyEl.hidden = false;
+    emptyEl.replaceChildren(
+      h('p', {}, 'No songs with a playable section for these genres.'),
+      h('p', { class: 'muted' }, 'Pick more genres in the Genres filter at the top of the page.'));
+  }
+
+  function nextRound() {
+    if (!alive) return;
+    if (!pool.length) { showEmpty(); return; }
+    emptyEl.hidden = true;
+    game.hidden = false;
+    if (!rc) { rc = createRoundController(ctx); roundBox.replaceChildren(rc.el); }
+    destroyClip();
+    const stats = readNtp().stats;
+    const entry = pickNext(pool, stats, prev, {
+      keyOf: (e) => songKey(e.song.id, e.section, modeOf(stats, e)),
+      tooSimilar: (a, b) => a?.song.id === b?.song.id,
+    });
+    prev = entry;
+    const mode = modeOf(stats, entry);
+    const chords = entry.slots.map((s) => s.chord);
+    cur = { entry, mode, key: entry.key, chords };
+    keyLine.textContent = `Key: ${entry.key.tonic} ${entry.key.mode}`;
+    modeLine.textContent = MODE_LINE[mode];
+    endEl.replaceChildren();
+    renderRecord();
+    rc.startRound({
+      slots: entry.slots, mode, key: entry.key,
+      play: playFor(chords, parseNote(entry.key.tonic).pc),
+      onEnd: (result) => endOfRound(result),
+      onNext: nextRound,
+    });
+  }
+
+  function endOfRound(result) {
+    if (!alive || !cur) return;
+    if (settings.drone) stopDrone();
+    const { entry } = cur;
+    recordStat(songKey(entry.song.id, entry.section, cur.mode), result.score);
+    let loopId = null;
+    try { loopId = matchCoreLoop(entry.slots.map((s) => s.chord), entry.key); } catch { /* unmatched */ }
+    const loop = loopId ? CORE_LOOPS.find((l) => l.id === loopId) : null;
+    const song = entry.song;
+    put(endEl, h('div', { class: 'panel studio-solved' },
+      h('h3', {}, result.revealed ? 'Revealed' : 'Got it!'),
+      h('p', { class: 'ntp-song' }, h('b', {}, song.title ?? '(untitled)'), song.artist ? ` — ${song.artist}` : '', ' · ', entry.section),
+      h('div', { class: 'row' }, result.slots.map((s) => h('span', { class: 'solved-chord' },
+        h('b', {}, s.symbol), h('span', { class: 'muted' }, romanOf(s.chord, entry.key) ?? '')))),
+      loop ? h('p', {}, 'Same loop as Level 1: ', h('b', {}, loop.label)) : null,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'primary', onclick: () => { blurActive(); nextRound(); } }, 'Next ', h('kbd', {}, 'Enter')),
+        h('a', { class: 'button', href: watchUrl(song), target: '_blank', rel: 'noopener' }, 'Listen'),
+        h('a', { class: 'button', href: `#/studio/${encodeURIComponent(song.id)}` }, 'Open in Studio'))));
+  }
+
+  const onGenres = () => {
+    buildPool();
+    if (!pool.length) showEmpty();
+    else if (!cur) nextRound();
+  };
+  window.addEventListener('hub:genres', onGenres);
+
+  renderSettings();
+  buildPool();
+  nextRound();
+  (async () => {
+    marks = await readKv(ctx.store, 'sectionMarks', {});
+    if (alive) renderRecord();
+  })();
+
+  return () => {
+    alive = false;
+    rc?.destroy();
+    rc = null;
+    destroyClip();
     stopDrone();
     window.removeEventListener('hub:genres', onGenres);
   };

@@ -293,6 +293,9 @@ select.status { font: inherit; }
 .ntp-chip.locked { opacity: 0.55; border-style: dashed; }
 .ntp-chip.chords { border-color: var(--lilac-deep); }
 .ntp-chip.solid { border-color: var(--accent); background: var(--accent-soft); }
+.ntp-record { margin-top: 0.5rem; }
+.ntp-record .yt { margin-top: 0.5rem; max-width: 320px; }
+.ntp-song { margin: 0 0 0.25rem; }
 .studio-foot { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 
 /* ---------- cozy layer: sky, clouds, floating notes, piano mark ---------- */
