@@ -50,7 +50,7 @@
   - `weeklyGains(log, now: Date) -> { faster: [{ chordId, beforeMs, afterMs }], loops: [id], sections: [{ songId, section }] }`
   - `async updateProgressLog(store, fn: (log) => log) -> log`: get, `normalizeLog`, `fn`, `pruneLog(_, new Date())`, set.
 
-- [ ] **Step 1: Write the failing tests** (top line `process.env.TZ = 'America/New_York';` as in `practice-log.test.js`)
+- [x] **Step 1: Write the failing tests** (top line `process.env.TZ = 'America/New_York';` as in `practice-log.test.js`)
 
 ```js
 test('normalizeLog fills a missing or malformed log', () => {
@@ -92,10 +92,10 @@ test('updateProgressLog: back-to-back calls both land', async () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node --test tests/core/progress-log.test.js` — expect FAIL (module not found).
-- [ ] **Step 3: Implement `src/core/progress-log.js`.** Pure except `updateProgressLog`. Windows built by stepping calendar dates (as `currentStreak` does), not by subtracting milliseconds. Faster sort: `afterMs / beforeMs` ascending, tie-break `chordId`. Loops sorted by date; sections by date.
-- [ ] **Step 4: Run** `node --test tests/core/progress-log.test.js` — expect PASS. Then `npm test` — all pass.
-- [ ] **Step 5: Commit** `feat(progress): progress log and weekly gains`
+- [x] **Step 2: Run** `node --test tests/core/progress-log.test.js` — expect FAIL (module not found).
+- [x] **Step 3: Implement `src/core/progress-log.js`.** Pure except `updateProgressLog`. Windows built by stepping calendar dates (as `currentStreak` does), not by subtracting milliseconds. Faster sort: `afterMs / beforeMs` ascending, tie-break `chordId`. Loops sorted by date; sections by date.
+- [x] **Step 4: Run** `node --test tests/core/progress-log.test.js` — expect PASS. Then `npm test` — all pass.
+- [x] **Step 5: Commit** `feat(progress): progress log and weekly gains`
 
 ---
 
@@ -112,7 +112,7 @@ test('updateProgressLog: back-to-back calls both land', async () => {
 - Consumes: `updateProgressLog`, `addDrillTime`, `markLoopLearned`, `markSectionFinished` from Task 1.
 - Produces: `sectionEarned(round) -> boolean` in `studio-logic.js`. Slot shape as at `studio.js:243`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```js
 // studio-logic.test.js
@@ -131,13 +131,13 @@ test('a loop already solid is not newly learned', () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node --test tests/views/` — expect FAIL (`sectionEarned` not exported).
-- [ ] **Step 3: Implement `sectionEarned` in `studio-logic.js`.** Playable = slots with `target.chord` and not `preset`. False when none playable or any slot not `right`/`revealed`. True when `played * 2 > playable.length`, played = `status === 'right' && !revealed`.
-- [ ] **Step 4: Hook Studio.** In `renderSteps`, when `step === 'chords' && done && sectionEarned(round)`, call `updateProgressLog(ctx.store, (l) => markSectionFinished(l, song.id, info.name, new Date()))` once per section per visit (a `Set` of section names on the page), chained on a page-level promise, `.catch` → `console.error`. Skip if `!ctx.store`.
-- [ ] **Step 5: Hook Drill.** In the correct-answer path (`drill.js:178`), when `timed && !state.usedHint`, add the time with `addDrillTime(l, state.current.id, ms, new Date())`, chained like `slipWrite`. Not in `finish` (skips go through it).
-- [ ] **Step 6: Hook Name That Progression.** In `endOfRound`, when `cur.scored && cur.mode === 'chords'`: read `wasSolid = isSolid(readNtp().stats, loopKey(id, 'chords'))` before `recordStat`; if `!wasSolid && isSolid(newStats, …)` call `markLoopLearned`. Write via `ctx.store` the same chained way.
-- [ ] **Step 7: Run** `npm test` — all pass.
-- [ ] **Step 8: Commit** `feat(progress): record drill times, learned loops and finished sections`
+- [x] **Step 2: Run** `node --test tests/views/` — expect FAIL (`sectionEarned` not exported).
+- [x] **Step 3: Implement `sectionEarned` in `studio-logic.js`.** Playable = slots with `target.chord` and not `preset`. False when none playable or any slot not `right`/`revealed`. True when `played * 2 > playable.length`, played = `status === 'right' && !revealed`.
+- [x] **Step 4: Hook Studio.** In `renderSteps`, when `step === 'chords' && done && sectionEarned(round)`, call `updateProgressLog(ctx.store, (l) => markSectionFinished(l, song.id, info.name, new Date()))` once per section per visit (a `Set` of section names on the page), chained on a page-level promise, `.catch` → `console.error`. Skip if `!ctx.store`.
+- [x] **Step 5: Hook Drill.** In the correct-answer path (`drill.js:178`), when `timed && !state.usedHint`, add the time with `addDrillTime(l, state.current.id, ms, new Date())`, chained like `slipWrite`. Not in `finish` (skips go through it).
+- [x] **Step 6: Hook Name That Progression.** In `endOfRound`, when `cur.scored && cur.mode === 'chords'`: read `wasSolid = isSolid(readNtp().stats, loopKey(id, 'chords'))` before `recordStat`; if `!wasSolid && isSolid(newStats, …)` call `markLoopLearned`. Write via `ctx.store` the same chained way.
+- [x] **Step 7: Run** `npm test` — all pass.
+- [x] **Step 8: Commit** `feat(progress): record drill times, learned loops and finished sections`
 
 ---
 
@@ -152,12 +152,12 @@ test('a loop already solid is not newly learned', () => {
 - Consumes: `weeklyGains`, `normalizeLog`, `KV_KEY` (Task 1); `CORE_LOOPS` from `src/views/progressions-logic.js` for loop labels; `ctx.library.songs` for titles.
 - Produces: `renderGains(gains, { loopLabel: (id) => string, songTitle: (id) => string | null }) -> HTMLElement`.
 
-- [ ] **Step 1: Implement `renderGains`** with `h` from `views/dom.js`. Heading "What got better · last 7 days". Three rows:
+- [x] **Step 1: Implement `renderGains`** with `h` from `views/dom.js`. Heading "What got better · last 7 days". Three rows:
   - Faster chords: `Am7 1.8s → 1.2s` (one decimal). Empty: "Drill a chord in two different weeks to see it speed up."
   - Loops learned: labels. Empty: "Loops you get solid in Name That Progression show up here."
   - Sections finished: `Title · Section`; rows whose `songTitle` is null are skipped. Empty: "Work out a Studio section mostly by ear and it shows up here."
-- [ ] **Step 2: Wire into `home.js`** in a new `h2.section` "What got better" after Recent: read `ctx.store.get(KV_KEY)` in the existing async block with the same try/catch and `alive` guard; `weeklyGains(normalizeLog(raw), new Date())`.
-- [ ] **Step 3: Style** `.gains` like `.calendar` (panel, border, radius, shadow); rows as label + muted values.
-- [ ] **Step 4: Verify in the browser.** `npm run dev` from the worktree on a free port, open Home: card shows three empty hints. In DevTools, set a sample `progressLog` in IndexedDB `practice-hub` → `kv` covering all three rows (one chord faster, one loop, one section of an existing song, one section of a missing song id), reload: rows show, missing song skipped, no console errors.
-- [ ] **Step 5: Run** `npm test` — all pass.
-- [ ] **Step 6: Commit** `feat(home): weekly what-got-better card`
+- [x] **Step 2: Wire into `home.js`** in a new `h2.section` "What got better" after Recent: read `ctx.store.get(KV_KEY)` in the existing async block with the same try/catch and `alive` guard; `weeklyGains(normalizeLog(raw), new Date())`.
+- [x] **Step 3: Style** `.gains` like `.calendar` (panel, border, radius, shadow); rows as label + muted values.
+- [x] **Step 4: Verify in the browser.** `npm run dev` from the worktree on a free port, open Home: card shows three empty hints. In DevTools, set a sample `progressLog` in IndexedDB `practice-hub` → `kv` covering all three rows (one chord faster, one loop, one section of an existing song, one section of a missing song id), reload: rows show, missing song skipped, no console errors.
+- [x] **Step 5: Run** `npm test` — all pass.
+- [x] **Step 6: Commit** `feat(home): weekly what-got-better card`
