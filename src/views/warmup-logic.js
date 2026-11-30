@@ -72,3 +72,10 @@ export function clock(remainingMs) {
   const s = Math.max(0, Math.ceil(remainingMs / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+// One clock step: only time spent in the app counts, and a single step is capped so a laptop
+// waking from sleep (or a long stall) doesn't jump the warm-up to the end.
+const MAX_STEP_MS = 1000;
+export function advanceElapsed(elapsedMs, dtMs, active) {
+  return active ? elapsedMs + Math.min(Math.max(dtMs, 0), MAX_STEP_MS) : elapsedMs;
+}

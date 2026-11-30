@@ -4,7 +4,7 @@ import { buildPool } from '../../src/theory/chords.js';
 import { progressionPrompt } from '../../src/views/drill-logic.js';
 import {
   WARMUP_MS, SONG_AT_MS, WEAK_COUNT,
-  weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock,
+  weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, advanceElapsed,
 } from '../../src/views/warmup-logic.js';
 
 const triads = () => buildPool({ families: ['triads'], slash: false });
@@ -118,4 +118,11 @@ test('clock formats remaining time as m:ss, rounding up', () => {
   assert.equal(clock(0), '0:00');
   assert.equal(clock(-5), '0:00');
   assert.equal(clock(179001), '3:00');
+});
+
+test('advanceElapsed counts only active time and caps one step at a second (sleep or stall)', () => {
+  assert.equal(advanceElapsed(5000, 250, true), 5250);
+  assert.equal(advanceElapsed(5000, 250, false), 5000);
+  assert.equal(advanceElapsed(5000, 10 * 60 * 1000, true), 6000);
+  assert.equal(advanceElapsed(5000, -40, true), 5000);
 });

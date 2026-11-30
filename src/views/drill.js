@@ -7,7 +7,7 @@ import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, logsDrillTime } from './drill-logic.js';
 import { makeSlip, appendSlip, activeSlips, watchText, bumpRun, updateRun, RUNS_KEY, FIX_AFTER } from '../core/slips.js';
 import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
-import { weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, WARMUP_MS } from './warmup-logic.js';
+import { weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, advanceElapsed, WARMUP_MS } from './warmup-logic.js';
 import { h, put } from './dom.js';
 
 const STORE_KEY = 'chord-drill:v2';
@@ -227,7 +227,7 @@ export function mount(el, params, ctx) {
     state.solved = false;
     state.slipped = false;
     $('chord').textContent = state.current.symbol;
-    $('watch').textContent = !leading && state.fixing ? (state.watch.get(state.current.quality) ?? '') : '';
+    $('watch').textContent = leading ? '' : state.fixing ? (state.watch.get(state.current.quality) ?? '') : warmup ? warmupWatch(state.current.quality) : '';
     $('chord').className = 'chord';
     $('feedback').textContent = '';
     render();
@@ -289,6 +289,12 @@ export function mount(el, params, ctx) {
   }
 
   // ---------- daily warm-up ----------
+  // Slip reminders still show for weak chords whose quality has an active slip.
+  function warmupWatch(quality) {
+    const slip = activeSlips(state.slipLog, state.runs).find((a) => a.quality === quality);
+    return slip ? watchText(slip.item) : '';
+  }
+
   function startWarmup() {
     $('warmup').hidden = false;
     el.querySelector('.panels .panel').hidden = true; // chord settings don't apply to the warm-up
@@ -313,7 +319,7 @@ export function mount(el, params, ctx) {
 
   function warmupTick() {
     const now = performance.now();
-    if (document.visibilityState === 'visible' && document.hasFocus()) state.warm.elapsed += now - state.warm.lastTick;
+    state.warm.elapsed = advanceElapsed(state.warm.elapsed, now - state.warm.lastTick, document.visibilityState === 'visible' && document.hasFocus());
     state.warm.lastTick = now;
     const phase = warmupPhase(state.warm.elapsed, { hasSong: !!state.warm.song });
     if (phase === 'song' && state.warm.phase === 'weak') {
@@ -338,7 +344,9 @@ export function mount(el, params, ctx) {
     if (w.done) return; // the end card replaced the stage
     $('warm-part').textContent = w.phase === 'song' && w.song ? w.song.song.title : 'Weak chords';
     $('warm-clock').textContent = clock(WARMUP_MS - w.elapsed);
-    $('warm-note').textContent = w.songLoaded && !w.song ? 'Mark a song Learning to add a progression.' : '';
+    $('warm-note').textContent = w.ending
+      ? 'Time! Finish this chord to wrap up (Enter skips).'
+      : w.songLoaded && !w.song ? 'Mark a song Learning to add a progression.' : '';
   }
 
   function showWarmupEnd() {
@@ -378,6 +386,7 @@ export function mount(el, params, ctx) {
   function render() {
     const hintNotes = state.usedHint && state.current ? revealVoicing(state.current) : [];
     keyboard.render(state.held, hintNotes);
+    if (state.warm?.done) return; // the warm-up end card replaced the stage
     $('tones').textContent = state.usedHint ? state.current.tones.map((t) => t.name).join(' – ') : '';
   }
 
