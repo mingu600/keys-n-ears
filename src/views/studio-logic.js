@@ -106,19 +106,23 @@ export function applyStats(raw, entries, now) {
   } catch { /* missing or bad: start fresh */ }
   let stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
   for (const { chordId, score } of entries) {
-    stats = record(stats, 'chord:' + chordId, score, null, now);
+    const key = 'chord:' + chordId;
+    // Studio has no timing: keep Drill's last real time for the chord.
+    stats = record(stats, key, score, stats[key]?.lastMs ?? null, now);
   }
   return JSON.stringify({ ...data, stats });
 }
 
-export function makeFlag({ song, section, slotIndex, slot, heard }, at) {
+// step is 'bass' or 'chords'; flags stored before step existed are treated as chord flags.
+export function makeFlag({ song, section, step, slotIndex, slot, heard }, at) {
   return {
-    id: `${song.id}|${section}|${slotIndex}`,
+    id: `${song.id}|${section}|${step}|${slotIndex}`,
     songId: song.id,
     title: song.title,
     artist: song.artist,
     youtubeId: song.youtube?.id ?? null,
     section,
+    step,
     slotIndex,
     chartSymbol: slot.symbol,
     heard,
@@ -132,6 +136,11 @@ export const removeFlag = (flags, id) => flags.filter(f => f.id !== id);
 
 export function flagsText(flags) {
   const lines = flags.map(f =>
-    `${f.title} — ${f.artist} | ${f.section} chord ${f.slotIndex + 1}: chart ${f.chartSymbol}, heard ${f.heard.join(' ')} | youtube ${f.youtubeId ?? 'none'} | ${f.at.slice(0, 10)}`);
+    `${f.title} — ${f.artist} | ${f.section} ${f.step === 'bass' ? 'bass' : 'chord'} ${f.slotIndex + 1}: chart ${f.chartSymbol}, heard ${f.heard.join(' ')} | youtube ${f.youtubeId ?? 'none'} | ${f.at.slice(0, 10)}`);
   return ['Chart flags from Song Studio (please check these charts):', ...lines].join('\n');
 }
+
+// A stored flag flagsText can render (imports may bring malformed ones).
+export const validFlag = (f) =>
+  !!f && typeof f === 'object' && typeof f.id === 'string' && typeof f.songId === 'string' &&
+  Array.isArray(f.heard) && typeof f.at === 'string';

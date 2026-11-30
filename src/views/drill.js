@@ -206,7 +206,7 @@ export function mount(el, params, ctx) {
     list.innerHTML = '';
     for (const s of weakest(state.stats, { prefix: 'chord:', count: 5 })) {
       const li = document.createElement('li');
-      const last = s.lastMs === undefined ? '—' : `${(s.lastMs / 1000).toFixed(1)}s`;
+      const last = s.lastMs == null ? '—' : `${(s.lastMs / 1000).toFixed(1)}s`;
       li.innerHTML = `<span>${s.key.slice('chord:'.length)}</span><span>${last}</span>`;
       list.appendChild(li);
     }

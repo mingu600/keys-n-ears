@@ -2,7 +2,7 @@ import { filterByGenre, parsePack, parseImport, withoutToken, keepToken, pickLoc
 import { syncPacks } from '../core/github-sync.js';
 import { h, download } from './dom.js';
 import { STATUSES, updateSongStatus } from '../core/practice-log.js';
-import { flagsText, removeFlag } from './studio-logic.js';
+import { flagsText, removeFlag, validFlag } from './studio-logic.js';
 
 const badge = (text, cls = '', title = '') => h('span', { class: `badge ${cls}`, title }, text);
 
@@ -30,7 +30,7 @@ export function mount(el, params, ctx) {
   }
 
   async function loadFlags() {
-    try { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f : []; } catch { /* keep current flags */ }
+    try { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f.filter(validFlag) : []; } catch { /* keep current flags */ }
     copyState = '';
   }
 
@@ -128,8 +128,9 @@ export function mount(el, params, ctx) {
   async function clearFlag(id) {
     try {
       const cur = await ctx.store.get('chartFlags'); // read-modify-write: flags saved elsewhere survive
-      flags = removeFlag(Array.isArray(cur) ? cur : [], id);
-      await ctx.store.set('chartFlags', flags);
+      const next = removeFlag(Array.isArray(cur) ? cur : [], id);
+      await ctx.store.set('chartFlags', next);
+      flags = next.filter(validFlag);
       copyState = '';
     } catch (err) { message = `Could not clear flag: ${err.message}`; }
     if (alive) render();

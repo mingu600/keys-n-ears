@@ -134,6 +134,8 @@ function songPage(root, id, ctx) {
   let fallbackNote = ytId ? '' : 'This song has no YouTube link yet.';
   let marking = null; // { history: number[], before: starts } while stamping
   let looping = false;
+  let playerState = -1; // last YouTube player state (1 = playing)
+  let markBtn = null; // the Mark button while marking, so focus can come back from the video
   let pianoTimers = [];
 
   updateSongStatus(ctx.store, song.id, new Date()).catch((e) => console.error('song status not saved', e));
@@ -202,10 +204,12 @@ function songPage(root, id, ctx) {
   function renderControls() {
     controls.replaceChildren();
     if (fallback || !ready) return;
+    markBtn = null;
     if (marking) {
       const next = nextUnmarked(state.starts, 0);
+      markBtn = h('button', { type: 'button', class: 'primary', disabled: next < 0, onclick: () => { blurActive(); markNow(); } }, 'Mark ', h('kbd', {}, 'Space'));
       put(controls,
-        h('button', { type: 'button', class: 'primary', disabled: next < 0, onclick: () => { blurActive(); markNow(); } }, 'Mark ', h('kbd', {}, 'Space')),
+        markBtn,
         h('button', { type: 'button', disabled: !marking.history.length, onclick: () => { blurActive(); undoMark(); } }, 'Undo ', h('kbd', {}, '⌫')),
         h('button', { type: 'button', onclick: () => { blurActive(); finishMarking(); } }, 'Done'),
         h('button', { type: 'button', class: 'quiet', onclick: () => { blurActive(); cancelMarking(); } }, 'Cancel'),
@@ -373,7 +377,7 @@ function songPage(root, id, ctx) {
     recordStats(kind, [r]); // overridden slots score null: nothing is recorded
     roundMsg = 'Using what you played.';
     renderSteps();
-    const flag = makeFlag({ song, section: sectionName, slotIndex: index, slot: r.target, heard }, new Date());
+    const flag = makeFlag({ song, section: sectionName, step: kind, slotIndex: index, slot: r.target, heard }, new Date());
     const here = viewKey;
     let text;
     try {
@@ -564,7 +568,12 @@ function songPage(root, id, ctx) {
     if (!marking) return;
     const i = nextUnmarked(state.starts, 0);
     if (i < 0) return;
+    // Autoplay may be blocked: stamping a paused video would give every section the same time.
+    if (playerState !== 1) { say('Press play first.'); return; }
     const t = Math.round(player.time() * 100) / 100;
+    const prev = state.starts.slice(0, i).filter((x) => x != null).pop();
+    if (prev != null && t <= prev) { say("That's before the last mark."); return; }
+    say('');
     state.starts = stamp(state.starts, i, t);
     marking.history.push(i);
     if (nextUnmarked(state.starts, 0) < 0) { finishMarking(); return; }
@@ -579,6 +588,7 @@ function songPage(root, id, ctx) {
 
   async function finishMarking() {
     if (!marking) return;
+    if (!marking.history.length) { cancelMarking(); return; } // nothing stamped: keep the earlier marks
     marking = null;
     renderAll();
     try {
@@ -666,6 +676,9 @@ function songPage(root, id, ctx) {
     });
     const offEnded = player.on('state', (s) => {
       if (!alive || !player) return;
+      playerState = s;
+      // Clicking the video moves focus into the iframe, where Space never reaches this page.
+      if (marking && markBtn?.isConnected) markBtn.focus();
       // The loop timer may miss the very end of the video: restart the section when it ends.
       if (s === 0 && looping && state.selected != null && state.starts[state.selected] != null) {
         player.seek(state.starts[state.selected]);

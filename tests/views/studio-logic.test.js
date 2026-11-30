@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey,
   buildSlots, checkKey, checkBass, checkChord, checkRound,
-  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText,
+  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText, validFlag,
 } from '../../src/views/studio-logic.js';
 
 const song = (extra = {}) => ({
@@ -128,14 +128,23 @@ test('applyStats keeps settings and handles bad input', () => {
   assert.equal(JSON.parse(applyStats('not json', e, 5)).stats['chord:C'].n, 1);
 });
 
+test('applyStats keeps an existing lastMs for that key', () => {
+  const raw = JSON.stringify({ stats: { 'chord:C': { n: 3, ema: 0.4, lastMs: 1500, lastAt: 1 } } });
+  const out = JSON.parse(applyStats(raw, [{ chordId: 'C', score: 0.2 }], 5));
+  assert.equal(out.stats['chord:C'].lastMs, 1500);
+  assert.equal(out.stats['chord:C'].n, 4);
+  assert.equal(JSON.parse(applyStats(null, [{ chordId: 'C', score: 0.2 }], 5)).stats['chord:C'].lastMs, null);
+});
+
 const flagArgs = () => ({
   song: { id: 's1', title: 'Let It Be', artist: 'The Beatles', youtube: null },
-  section: 'Verse', slotIndex: 2, slot: { symbol: 'Am' }, heard: ['A', 'C', 'E', 'G'],
+  section: 'Verse', step: 'chords', slotIndex: 2, slot: { symbol: 'Am' }, heard: ['A', 'C', 'E', 'G'],
 });
 
 test('flags: make, upsert, remove, text', () => {
   const f = makeFlag(flagArgs(), new Date('2026-11-29T10:00:00Z'));
-  assert.equal(f.id, 's1|Verse|2');
+  assert.equal(f.id, 's1|Verse|chords|2');
+  assert.equal(f.step, 'chords');
   assert.equal(f.youtubeId, null);
   assert.equal(f.at, '2026-11-29T10:00:00.000Z');
   const g = { ...f, heard: ['A'] };
@@ -145,4 +154,36 @@ test('flags: make, upsert, remove, text', () => {
   assert.equal(flagsText([f]),
     'Chart flags from Song Studio (please check these charts):\n' +
     'Let It Be — The Beatles | Verse chord 3: chart Am, heard A C E G | youtube none | 2026-11-29');
+});
+
+test('flags: bass and chord flags on the same slot are distinct', () => {
+  const at = new Date('2026-11-29T10:00:00Z');
+  const c = makeFlag(flagArgs(), at);
+  const b = makeFlag({ ...flagArgs(), step: 'bass', heard: ['A'] }, at);
+  assert.equal(b.id, 's1|Verse|bass|2');
+  assert.notEqual(b.id, c.id);
+  assert.equal(upsertFlag([c], b).length, 2);
+  assert.equal(flagsText([b]).split('\n')[1],
+    'Let It Be — The Beatles | Verse bass 3: chart Am, heard A | youtube none | 2026-11-29');
+});
+
+test('flags: old stored flags without step render as chord', () => {
+  const old = { ...makeFlag(flagArgs(), new Date('2026-11-29T10:00:00Z')), id: 's1|Verse|2' };
+  delete old.step;
+  assert.equal(flagsText([old]).split('\n')[1],
+    'Let It Be — The Beatles | Verse chord 3: chart Am, heard A C E G | youtube none | 2026-11-29');
+});
+
+test('validFlag keeps only well-formed flags', () => {
+  const f = makeFlag(flagArgs(), new Date('2026-11-29T10:00:00Z'));
+  assert.equal(validFlag(f), true);
+  assert.equal(validFlag(null), false);
+  assert.equal(validFlag('x'), false);
+  const { heard, ...noHeard } = f;
+  assert.equal(validFlag(noHeard), false);
+  const { at, ...noAt } = f;
+  assert.equal(validFlag(noAt), false);
+  assert.equal(validFlag({ ...f, id: 3 }), false);
+  assert.equal(validFlag({ ...f, songId: undefined }), false);
+  assert.equal(validFlag({ ...f, heard: 'A' }), false);
 });
