@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey,
+  buildSlots, checkKey, checkBass, checkChord, checkRound,
+} from '../../src/views/studio-logic.js';
+
+const song = (extra = {}) => ({
+  id: 's1', timeSignature: [4, 4], key: { tonic: 'C', mode: 'major' },
+  sections: [{ name: 'Verse', bars: [['C']] }, { name: 'Chorus', bars: [['G']] }],
+  ...extra,
+});
+
+test('formOf returns song.form mapped', () => {
+  const s = song({ form: [{ section: 'Chorus', chordTimes: [1] }, { section: 'Verse' }] });
+  assert.deepEqual(formOf(s), [{ section: 'Chorus' }, { section: 'Verse' }]);
+});
+test('formOf falls back to one entry per section', () => {
+  assert.deepEqual(formOf(song()), [{ section: 'Verse' }, { section: 'Chorus' }]);
+  assert.deepEqual(formOf(song({ form: [] })), [{ section: 'Verse' }, { section: 'Chorus' }]);
+});
+test('marksFor is all-null on youtubeId mismatch or no entry', () => {
+  const s = song({ youtube: { id: 'abc' } });
+  assert.deepEqual(marksFor({ s1: { youtubeId: 'zzz', starts: [1, 2] } }, s), [null, null]);
+  assert.deepEqual(marksFor({}, s), [null, null]);
+});
+test('marksFor pads short starts and truncates long ones', () => {
+  const s = song({ youtube: { id: 'abc' } });
+  assert.deepEqual(marksFor({ s1: { youtubeId: 'abc', starts: [5] } }, s), [5, null]);
+  assert.deepEqual(marksFor({ s1: { youtubeId: 'abc', starts: [5, 6, 7] } }, s), [5, 6]);
+});
+test('stamp copies and sets', () => {
+  const a = [1, null];
+  assert.deepEqual(stamp(a, 1, 9), [1, 9]);
+  assert.deepEqual(a, [1, null]);
+});
+test('loopRange ends at the next later start greater than a', () => {
+  assert.deepEqual(loopRange([10, null, 40, 30], 0, 200), { a: 10, b: 40 });
+  assert.deepEqual(loopRange([10, null, 40, 30], 2, 200), { a: 40, b: 200 });
+  assert.equal(loopRange([10, null, 40, 30], 1, 200), null);
+});
+test('nextUnmarked finds first null at or after from', () => {
+  assert.equal(nextUnmarked([1, null, 3, null], 2), 3);
+  assert.equal(nextUnmarked([1, 2, 3], 0), -1);
+});
+test('buildSlots collapses consecutive duplicate symbols', () => {
+  const s = song({ sections: [{ name: 'A', bars: [['C'], ['C', 'G'], ['Am', 'F'], ['C']] }] });
+  assert.deepEqual(buildSlots(s, 'A').map(x => x.symbol), ['C', 'G', 'Am', 'F', 'C']);
+});
+test('buildSlots bassPc for slash and null for unparseable', () => {
+  const s = song({ sections: [{ name: 'A', bars: [['C/E', 'Bbmaj7#11', 'D']] }] });
+  const slots = buildSlots(s, 'A');
+  assert.equal(slots[0].bassPc, 4);
+  assert.equal(slots[1].chord, null);
+  assert.equal(slots[1].bassPc, null);
+  assert.equal(slots[2].bassPc, 2);
+});
+test('sectionKey prefers section key, then song key, else null', () => {
+  const sec = { tonic: 'D', mode: 'minor' };
+  const s = song({ sections: [{ name: 'A', key: sec, bars: [] }, { name: 'B', bars: [] }, { name: 'C', key: { tonic: 'H', mode: 'x' }, bars: [] }] });
+  assert.deepEqual(sectionKey(s, 'A'), sec);
+  assert.deepEqual(sectionKey(s, 'B'), s.key);
+  assert.deepEqual(sectionKey(s, 'C'), s.key);
+  assert.equal(sectionKey({ ...s, key: null }, 'B'), null);
+});
+test('checkKey matches tonic pitch class in any octave', () => {
+  const k = { tonic: 'Eb', mode: 'major' };
+  assert.ok(checkKey(k, 63));
+  assert.ok(checkKey(k, 51));
+  assert.ok(!checkKey(k, 64));
+});
+test('checkBass compares pitch class', () => {
+  const [slot] = buildSlots(song({ sections: [{ name: 'A', bars: [['C/E']] }] }), 'A');
+  assert.ok(checkBass(slot, 40));
+  assert.ok(!checkBass(slot, 48));
+});
+test('checkChord accepts C major voicing, rejects wrong notes, null chord', () => {
+  const [slot] = buildSlots(song(), 'Verse');
+  assert.ok(checkChord(slot, [48, 64, 67], { strict: false }));
+  assert.ok(!checkChord(slot, [48, 62, 67], { strict: false }));
+  assert.ok(!checkChord({ symbol: '?', chord: null, bassPc: null }, [48], { strict: false }));
+});
+test('checkChord strict requires the 5th of a 9th chord', () => {
+  const [slot] = buildSlots(song({ sections: [{ name: 'A', bars: [['C9']] }] }), 'A');
+  const notes = [48, 52, 58, 62];
+  assert.ok(checkChord(slot, notes, { strict: false }));
+  assert.ok(!checkChord(slot, notes, { strict: true }));
+});
+test('checkRound maps right, wrong and empty', () => {
+  const slots = [1, 2, 3];
+  assert.deepEqual(checkRound(slots, [1, 9, undefined], (s, a) => s === a), ['right', 'wrong', 'empty']);
+  assert.deepEqual(checkRound(slots, [null], () => true), ['empty', 'empty', 'empty']);
+});
