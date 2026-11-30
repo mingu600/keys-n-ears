@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   CORE_LOOPS, MAJOR_TONICS, MINOR_TONICS, pickTonic, buildLoop, slotsFromChords,
   matchCoreLoop, promptVoicing, sequenceEvents,
+  isSolid, openLoops, loopMode, loopKey, songKey, loopStatus, songPool, promptSlots,
+  roundScore, QUALITY_LEVELS, openQualities, nameItScore, QUALITY_LABELS,
 } from '../../src/views/progressions-logic.js';
 import { makeChord } from '../../src/theory/chords.js';
 
@@ -70,4 +72,84 @@ test('sequenceEvents', () => {
   assert.equal(ev[0].time, 2);
   assert.ok(Math.abs(ev[4].time - (2 + 4 * 1.6)) < 1e-9);
   assert.ok(Math.abs(ev[0].duration - 1.6 * 0.95) < 1e-9);
+});
+
+const solid = { n: 3, ema: 0.2 };
+const bassOf = (...ids) => Object.fromEntries(ids.map((i) => [`prog:${i}:bass`, solid]));
+const mkSong = (bars, extra = {}) => ({
+  id: 's1', timeSignature: [4, 4], key: { tonic: 'C', mode: 'major' }, sections: [{ name: 'A', bars }], ...extra,
+});
+
+test('isSolid and keys', () => {
+  assert.equal(isSolid({ k: solid }, 'k'), true);
+  assert.equal(isSolid({ k: { n: 2, ema: 0.1 } }, 'k'), false);
+  assert.equal(isSolid({ k: { n: 3, ema: 0.5 } }, 'k'), false);
+  assert.equal(isSolid({}, 'k'), false);
+  assert.equal(loopKey('axis', 'bass'), 'prog:axis:bass');
+  assert.equal(songKey('s1', 'Verse', 'chords'), 'prog:song:s1/Verse:chords');
+});
+
+test('openLoops pacing', () => {
+  assert.deepEqual(openLoops({}).map((l) => l.id), ['axis', 'axis-minor', 'fifties']);
+  assert.equal(openLoops(bassOf('axis', 'axis-minor', 'fifties')).length, 4);
+  const weak = { ...bassOf('axis', 'fifties'), 'prog:axis-minor:bass': { n: 3, ema: 0.5 } };
+  assert.equal(openLoops(weak).length, 3);
+  assert.equal(openLoops({}, { all: true }).length, 8);
+});
+
+test('loopMode', () => {
+  assert.equal(loopMode({}, 'axis'), 'bass');
+  assert.equal(loopMode(bassOf('axis'), 'axis'), 'chords');
+});
+
+test('loopStatus', () => {
+  const st = loopStatus({});
+  assert.equal(st.filter((s) => s.status === 'bass').length, 3);
+  assert.equal(st.filter((s) => s.status === 'locked').length, 5);
+  const s2 = loopStatus({ ...bassOf('axis'), 'prog:fifties:chords': solid });
+  assert.equal(s2[0].status, 'chords');
+  assert.equal(s2[2].status, 'solid');
+  assert.deepEqual(Object.keys(s2[0]).sort(), ['id', 'label', 'status']);
+  assert.equal(loopStatus({}, { all: true }).filter((s) => s.status === 'locked').length, 0);
+});
+
+test('songPool', () => {
+  assert.deepEqual(songPool([]), []);
+  assert.deepEqual(songPool([mkSong([['C']])]), []);
+  assert.deepEqual(songPool([mkSong([['C'], ['Zzz']])]), []);
+  const rep = songPool([mkSong([['C'], ['G'], ['C'], ['G']])]);
+  assert.equal(rep.length, 1);
+  assert.deepEqual(rep[0].slots.map((s) => s.symbol), ['C', 'G']);
+  assert.equal(rep[0].section, 'A');
+  const four = songPool([mkSong([['C'], ['G'], ['Am'], ['F']])]);
+  assert.equal(four.length, 1);
+  assert.equal(four[0].key.tonic, 'C');
+  assert.equal(four[0].slots.length, 4);
+});
+
+test('promptSlots keeps non-repeating slots', () => {
+  const slots = songPool([mkSong([['C'], ['G'], ['Am']])])[0].slots;
+  assert.equal(promptSlots(slots), slots);
+});
+
+test('roundScore', () => {
+  assert.equal(roundScore({ slots: [1, 2, 3, 4], wrongOnFirstCheck: 1 }), 0.25);
+  assert.equal(roundScore({ slots: [1, 2, 3, 4], wrongOnFirstCheck: 1, helped: true }), 0.7);
+  assert.equal(roundScore({ slots: [1, 2, 3, 4], wrongOnFirstCheck: 1, revealed: true }), 1);
+});
+
+test('qualities', () => {
+  assert.deepEqual(openQualities({}), ['maj', 'm']);
+  const st = { 'earchord:maj': solid, 'earchord:m': solid };
+  assert.equal(openQualities(st).length, 7);
+  assert.equal(openQualities({ 'earchord:maj': solid }).length, 2);
+  assert.equal(openQualities({}, { all: true }).length, QUALITY_LEVELS.flat().length);
+  assert.equal(QUALITY_LABELS['7#9'], '7♯9');
+  assert.equal(Object.keys(QUALITY_LABELS).length, 16);
+});
+
+test('nameItScore', () => {
+  assert.ok(Math.abs(nameItScore(1, false) - 1 / 3) < 1e-9);
+  assert.equal(nameItScore(5, false), 1);
+  assert.equal(nameItScore(0, true), 1);
 });

@@ -1,6 +1,8 @@
 // Name That Progression: loop catalogue, spelling, matching and playback voicing. Pure functions.
 import { makeChord, spellInterval, parseNote } from '../theory/chords.js';
 import { triadClass, loopOf } from '../theory/roman.js';
+import { buildSlots, sectionKey } from './studio-logic.js';
+import { withHint, SKIP_SCORE } from '../core/scheduler.js';
 
 export const CORE_LOOPS = [
   { id: 'axis', label: 'I–V–vi–IV', mode: 'major', chords: [[0, 'maj'], [7, 'maj'], [9, 'm'], [5, 'maj']] },
@@ -64,3 +66,88 @@ export function sequenceEvents(chords, { repeats = 2, step = 1.6, start = 2 } = 
   }
   return events;
 }
+
+export const isSolid = (stats, key) => {
+  const s = stats[key];
+  return !!s && s.n >= 3 && s.ema <= 0.3;
+};
+
+export const loopKey = (id, mode) => `prog:${id}:${mode}`;
+export const songKey = (songId, section, mode) => `prog:song:${songId}/${section}:${mode}`;
+
+export function openLoops(stats, { all = false } = {}) {
+  if (all) return [...CORE_LOOPS];
+  const open = CORE_LOOPS.slice(0, 3);
+  for (let k = 3; k < CORE_LOOPS.length; k++) {
+    if (!open.every((l) => isSolid(stats, loopKey(l.id, 'bass')))) break;
+    open.push(CORE_LOOPS[k]);
+  }
+  return open;
+}
+
+export const loopMode = (stats, id) => (isSolid(stats, loopKey(id, 'bass')) ? 'chords' : 'bass');
+
+export function loopStatus(stats, { all = false } = {}) {
+  const open = new Set(openLoops(stats, { all }).map((l) => l.id));
+  return CORE_LOOPS.map(({ id, label }) => {
+    let status = 'locked';
+    if (open.has(id)) {
+      if (isSolid(stats, loopKey(id, 'chords'))) status = 'solid';
+      else status = loopMode(stats, id);
+    }
+    return { id, label, status };
+  });
+}
+
+export function promptSlots(slots) {
+  if (slots.length < 2 || slots.some((s) => !s.chord)) return slots;
+  const p = loopOf(slots.map((s) => s.chord)).length;
+  if (p >= slots.length || slots.length % p !== 0) return slots;
+  return slots.every((s, i) => s.symbol === slots[i % p].symbol) ? slots.slice(0, p) : slots;
+}
+
+export function songPool(songs) {
+  const pool = [];
+  for (const song of songs) {
+    for (const sec of song.sections ?? []) {
+      const key = sectionKey(song, sec.name);
+      if (!key) continue;
+      const full = buildSlots(song, sec.name);
+      if (full.some((s) => !s.chord)) continue;
+      const slots = promptSlots(full);
+      if (slots.length < 2 || slots.length > 8) continue;
+      pool.push({ song, section: sec.name, key, slots });
+    }
+  }
+  return pool;
+}
+
+export function roundScore({ slots, wrongOnFirstCheck, revealed, helped }) {
+  if (revealed) return SKIP_SCORE;
+  const base = wrongOnFirstCheck / (Array.isArray(slots) ? slots.length : slots);
+  return helped ? withHint(base) : base;
+}
+
+export const QUALITY_LEVELS = [
+  ['maj', 'm'],
+  ['maj7', '7', 'm7', 'm7b5', 'dim7'],
+  ['sus2', 'sus4', 'add9'],
+  ['9', 'm9', 'maj9', '13', '7b9', '7#9'],
+];
+
+export function openQualities(stats, { all = false } = {}) {
+  if (all) return QUALITY_LEVELS.flat();
+  const open = [...QUALITY_LEVELS[0]];
+  for (let k = 1; k < QUALITY_LEVELS.length; k++) {
+    if (!open.every((q) => isSolid(stats, `earchord:${q}`))) break;
+    open.push(...QUALITY_LEVELS[k]);
+  }
+  return open;
+}
+
+export const nameItScore = (wrongPicks, revealed) => (revealed ? 1 : Math.min(wrongPicks / 3, 1));
+
+export const QUALITY_LABELS = {
+  maj: 'major', m: 'minor', maj7: 'maj7', 7: 'dom 7', m7: 'm7', m7b5: 'half-dim', dim7: 'dim7',
+  sus2: 'sus2', sus4: 'sus4', add9: 'add9', 9: '9', m9: 'm9', maj9: 'maj9', 13: '13', '7b9': '7♭9', '7#9': '7♯9',
+};
