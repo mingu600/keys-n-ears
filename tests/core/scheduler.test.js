@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildPool } from '../../src/theory/chords.js';
 import {
   record, pickNext, weakest, weightFor, scoreFromTime, scoreFromAccuracy, withHint, SKIP_SCORE, TARGETS,
+  answerScore, UNTIMED_AFTER_MS,
 } from '../../src/core/scheduler.js';
 
 test('score from time', () => {
@@ -59,4 +60,20 @@ test('scheduler: never repeats the same root+quality back to back', () => {
     if (prev) assert.ok(!(next.root === prev.root && next.quality === prev.quality));
     prev = next;
   }
+});
+
+test('answer score: timed answers score from time', () => {
+  assert.deepEqual(answerScore(2000, 2000), { timed: true, score: 1 / 3 });
+  assert.deepEqual(answerScore(2000, 2000, { usedHint: true }), { timed: true, score: 0.7 });
+  assert.equal(UNTIMED_AFTER_MS, 10000);
+  assert.equal(answerScore(10000, 2000).timed, true);
+});
+
+test('answer score: slow or flagged answers are untimed and not scored', () => {
+  assert.deepEqual(answerScore(10001, 2000), { timed: false, score: null });
+  assert.deepEqual(answerScore(500, 2000, { untimed: true }), { timed: false, score: null });
+});
+
+test('answer score: an untimed hint still counts as a hint', () => {
+  assert.deepEqual(answerScore(30000, 2000, { usedHint: true }), { timed: false, score: 0.7 });
 });

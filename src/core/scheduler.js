@@ -16,6 +16,16 @@ export const scoreFromTime = (ms, targetMs) => clamp(ms / (3 * targetMs), 0, 1);
 export const scoreFromAccuracy = (acc) => clamp(1 - acc, 0, 1);
 export const withHint = (score) => Math.max(score, HINT_FLOOR);
 
+// Answers slower than this (or flagged untimed: first chord, player looked away) say more
+// about distraction than skill, so they don't move the stats. A hint is still a real signal.
+export const UNTIMED_AFTER_MS = 10000;
+export function answerScore(ms, targetMs, { untimed = false, usedHint = false } = {}) {
+  const timed = !untimed && ms <= UNTIMED_AFTER_MS;
+  const base = timed ? scoreFromTime(ms, targetMs) : null;
+  if (usedHint) return { timed, score: withHint(base ?? 0) };
+  return { timed, score: base };
+}
+
 export function record(stats, key, score, rawMs, now = Date.now()) {
   const prev = stats[key];
   const ema = prev ? prev.ema + EMA_ALPHA * (score - prev.ema) : score;

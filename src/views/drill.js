@@ -1,5 +1,5 @@
 import { buildPool, buildInversionPool, matches, chordDiff, revealVoicing, FAMILIES } from '../theory/chords.js';
-import { record, pickNext, weakest, scoreFromTime, withHint, SKIP_SCORE, TARGETS } from '../core/scheduler.js';
+import { record, pickNext, weakest, answerScore, SKIP_SCORE, TARGETS, UNTIMED_AFTER_MS } from '../core/scheduler.js';
 import { isTextEntryTarget } from '../core/midi.js';
 import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
@@ -13,7 +13,6 @@ const DRILL_HTML = `
     <section class="stage">
       <div class="chordrow"><div id="chord" class="chord">…</div><span id="next" class="next muted"></span></div>
       <div class="meta">
-        <span id="timer" class="timer">0.0s</span>
         <span id="feedback" class="feedback"></span>
       </div>
       <div id="tones" class="tones"></div>
@@ -53,7 +52,6 @@ export function mount(el, params, ctx) {
   el.innerHTML = DRILL_HTML;
   const $ = (id) => el.querySelector('#' + id);
   let advanceTimer = null;
-  let rafId = 0;
   const capture = createSlipCapture(); // notes held together, emitted when every key is released
   let slipWrite = Promise.resolve(); // chained so quick slips don't overwrite each other
 
@@ -65,9 +63,11 @@ export function mount(el, params, ctx) {
     current: null,
     shownAt: 0,
     usedHint: false,
+    untimed: false, // this chord's time won't count (first chord, or player looked away)
+    untimedNext: true, // the chord after opening the drill or changing settings is a warm-up
     solved: false,
     held: new Set(),
-    session: { count: 0, totalMs: 0 },
+    session: { count: 0, timedCount: 0, totalMs: 0 },
     poolNote: '',
     lead: null, // { song, chords, idx, prevNotes } while walking a progression
   };
@@ -154,6 +154,8 @@ export function mount(el, params, ctx) {
     });
     state.shownAt = performance.now();
     state.usedHint = false;
+    state.untimed = state.untimedNext;
+    state.untimedNext = false;
     state.solved = false;
     $('chord').textContent = state.current.symbol;
     $('chord').className = 'chord';
@@ -173,15 +175,20 @@ export function mount(el, params, ctx) {
     }
     if (state.lead) state.lead.prevNotes = [...state.held];
     const ms = performance.now() - state.shownAt;
-    const score = scoreFromTime(ms, TARGETS.chord);
-    finish(state.usedHint ? withHint(score) : score, ms, state.usedHint ? 'Got it (hint used)' : `${(ms / 1000).toFixed(2)}s`);
+    const { timed, score } = answerScore(ms, TARGETS.chord, { untimed: state.untimed, usedHint: state.usedHint });
+    const message = state.usedHint ? 'Got it (hint used)' : timed ? `${(ms / 1000).toFixed(2)}s` : 'Got it (not timed)';
+    finish(score, timed ? ms : null, message);
   }
 
+  // score null = don't touch the stats; rawMs null = untimed, kept out of the average.
   function finish(score, rawMs, message) {
     state.solved = true;
-    state.stats = record(state.stats, 'chord:' + state.current.id, score, rawMs);
+    if (score != null) state.stats = record(state.stats, 'chord:' + state.current.id, score, rawMs);
     state.session.count++;
-    state.session.totalMs += rawMs;
+    if (rawMs != null) {
+      state.session.timedCount++;
+      state.session.totalMs += rawMs;
+    }
     save();
     $('chord').className = 'chord correct';
     $('feedback').textContent = message;
@@ -200,7 +207,9 @@ export function mount(el, params, ctx) {
   function skip() {
     if (state.solved) return;
     if (state.lead) state.lead.prevNotes = null; // skipped: no reference for the next chord
-    finish(SKIP_SCORE, performance.now() - state.shownAt, `Skipped: ${state.current.tones.map((t) => t.name).join(' ')}`);
+    const ms = performance.now() - state.shownAt;
+    const timed = !state.untimed && ms <= UNTIMED_AFTER_MS;
+    finish(SKIP_SCORE, timed ? ms : null, `Skipped: ${state.current.tones.map((t) => t.name).join(' ')}`);
   }
 
   // ---------- rendering ----------
@@ -211,8 +220,9 @@ export function mount(el, params, ctx) {
   }
 
   function renderStats() {
-    const { count, totalMs } = state.session;
-    $('session').textContent = count ? `${count} chords · avg ${(totalMs / count / 1000).toFixed(2)}s` : 'No chords yet';
+    const { count, timedCount, totalMs } = state.session;
+    const avg = timedCount ? ` · avg ${(totalMs / timedCount / 1000).toFixed(2)}s` : '';
+    $('session').textContent = count ? `${count} chords${avg}` : 'No chords yet';
     const list = $('slowest');
     list.innerHTML = '';
     for (const s of weakest(state.stats, { prefix: 'chord:', count: 5 })) {
@@ -222,13 +232,6 @@ export function mount(el, params, ctx) {
       list.appendChild(li);
     }
     if (!list.children.length) list.innerHTML = '<li class="muted">Play a few chords first</li>';
-  }
-
-  function tickTimer() {
-    if (state.current && !state.solved) {
-      $('timer').textContent = `${((performance.now() - state.shownAt) / 1000).toFixed(1)}s`;
-    }
-    rafId = requestAnimationFrame(tickTimer);
   }
 
   function renderSettings() {
@@ -278,6 +281,7 @@ export function mount(el, params, ctx) {
   function applySettings() {
     rebuildPool();
     save();
+    state.untimedNext = true; // the player was just fiddling with settings
     nextChord();
   }
 
@@ -339,19 +343,25 @@ export function mount(el, params, ctx) {
     }
   };
   window.addEventListener('hub:genres', onGenres);
+  // Switching to another tab or app mid-chord: that chord's time no longer means anything.
+  const onAway = () => {
+    if (document.visibilityState === 'hidden' || !document.hasFocus()) state.untimed = true;
+  };
+  window.addEventListener('blur', onAway);
+  document.addEventListener('visibilitychange', onAway);
 
   renderSettings();
   rebuildPool();
   renderStats();
   nextChord();
-  tickTimer();
 
   return () => {
     window.removeEventListener('keydown', onKeydown);
     window.removeEventListener('hub:genres', onGenres);
+    window.removeEventListener('blur', onAway);
+    document.removeEventListener('visibilitychange', onAway);
     offChange();
     offNote();
-    cancelAnimationFrame(rafId);
     clearTimeout(advanceTimer);
     midi.clear();
   };
