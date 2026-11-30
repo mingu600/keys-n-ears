@@ -30,7 +30,7 @@ import {
   openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing,
   roundMode, scoredRound, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE, newlyLearned,
 } from './progressions-logic.js';
-import { updateProgressLog, markLoopLearned } from '../core/progress-log.js';
+import { updateProgressLog, markLoopLearned, seedLearnedLoops } from '../core/progress-log.js';
 import { h, put } from './dom.js';
 
 const NTP_KEY = 'ntp:v1'; // { settings: { allLoops, allLevels, drone, nameIt }, stats }
@@ -304,6 +304,12 @@ function loopsTab(root, ctx) {
   let prevTonic = null;
   let cur = null; // { loop, tonic, key, mode, chords }
   let progressWrite = Promise.resolve(); // chained writes to the weekly progress log
+  if (ctx.store) { // loops solid before tracking started are not "learned this week" (seedLearnedLoops)
+    const stats = readNtp().stats;
+    const solid = CORE_LOOPS.filter((l) => isSolid(stats, loopKey(l.id, 'chords'))).map((l) => l.id);
+    if (solid.length) progressWrite = updateProgressLog(ctx.store, (l) => seedLearnedLoops(l, solid))
+      .catch((e) => console.error('learned loops not seeded', e));
+  }
   let droneTimer = null;
   let library = new Map(); // loop id -> [{ song, exact }] in the genre-filtered library (loopLibrary)
 

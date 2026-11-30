@@ -4,7 +4,7 @@ import { isTextEntryTarget } from '../core/midi.js';
 import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
-import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture } from './drill-logic.js';
+import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, logsDrillTime } from './drill-logic.js';
 import { makeSlip, appendSlip } from '../core/slips.js';
 import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
 
@@ -179,11 +179,11 @@ export function mount(el, params, ctx) {
     const ms = performance.now() - state.shownAt;
     const { timed, score } = answerScore(ms, TARGETS.chord, { untimed: state.untimed, usedHint: state.usedHint });
     const message = state.usedHint ? 'Got it (hint used)' : timed ? `${(ms / 1000).toFixed(2)}s` : 'Got it (not timed)';
-    if (timed && !state.usedHint) logTime(state.current.id, ms);
+    if (logsDrillTime({ timed, usedHint: state.usedHint, voiceLeading: !!state.lead })) logTime(state.current.id, ms);
     finish(score, timed ? ms : null, message);
   }
 
-  // Timed, unhinted answers feed Home's "what got better" card. Skips never come through here.
+  // Feeds Home's "what got better" card (see logsDrillTime). Skips never come through here.
   function logTime(chordId, ms) {
     if (!ctx.store) return;
     const at = new Date();

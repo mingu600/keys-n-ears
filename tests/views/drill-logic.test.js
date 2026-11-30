@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { poolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, inversionPoolFromSongs } from '../../src/views/drill-logic.js';
+import { poolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, inversionPoolFromSongs, logsDrillTime } from '../../src/views/drill-logic.js';
 
 test('poolFromSongs dedupes and skips bad symbols', () => {
   const songs = [{ sections: [{ name: 'V', bars: [['C', 'G'], ['C', 'Bbmaj7#11']] }], timeSignature: [4, 4] }];
@@ -49,4 +49,11 @@ test('inversionPoolFromSongs expands invertible song chords', () => {
   const songs = [{ timeSignature: [4, 4], sections: [{ name: 'V', bars: [['C', 'C/E'], ['F/G', 'C9']] }] }];
   assert.deepEqual(inversionPoolFromSongs(songs).map(c => c.id).sort(),
     ['C (root pos.)', 'C/E (1st inv)', 'C/G (2nd inv)', 'F (root pos.)', 'F/A (1st inv)', 'F/C (2nd inv)'].sort());
+});
+
+test('logsDrillTime: only timed, unhinted answers outside voice-leading mode', () => {
+  assert.equal(logsDrillTime({ timed: true, usedHint: false, voiceLeading: false }), true);
+  assert.equal(logsDrillTime({ timed: false, usedHint: false, voiceLeading: false }), false);
+  assert.equal(logsDrillTime({ timed: true, usedHint: true, voiceLeading: false }), false);
+  assert.equal(logsDrillTime({ timed: true, usedHint: false, voiceLeading: true }), false);
 });

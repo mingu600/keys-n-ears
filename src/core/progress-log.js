@@ -33,6 +33,14 @@ function markFirst(log, field, key, at) {
   return { ...log, [field]: { ...log[field], [key]: at.toISOString() } };
 }
 export const markLoopLearned = (log, id, at) => markFirst(log, 'loops', id, at);
+// Loops already solid when tracking starts get the epoch as their date: never inside a window, and a later
+// dip below solid and recovery can't count them as newly learned.
+export function seedLearnedLoops(log, ids) {
+  const missing = ids.filter((id) => !log.loops[id]);
+  if (!missing.length) return log;
+  const epoch = new Date(0).toISOString();
+  return { ...log, loops: { ...log.loops, ...Object.fromEntries(missing.map((id) => [id, epoch])) } };
+}
 export const markSectionFinished = (log, songId, section, at) => markFirst(log, 'sections', `${songId}|${section}`, at);
 
 export function pruneLog(log, now) {

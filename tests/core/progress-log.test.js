@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KV_KEY, normalizeLog, addDrillTime, markLoopLearned, markSectionFinished, pruneLog, weeklyGains, updateProgressLog,
+  seedLearnedLoops,
 } from '../../src/core/progress-log.js';
 
 const day = (m, d, h = 12) => new Date(2026, m - 1, d, h);
@@ -104,4 +105,13 @@ test('updateProgressLog: back-to-back calls both land, malformed start is replac
   await updateProgressLog(store, (l) => addDrillTime(l, 'C', 1000, new Date()));
   assert.equal(KV_KEY, 'progressLog');
   assert.equal(Object.values(mem.progressLog.drill)[0].C.count, 2);
+});
+
+test('seedLearnedLoops: loops solid before tracking never count as learned this week', () => {
+  let log = markLoopLearned(normalizeLog(), 'fifties', day(11, 29));
+  log = seedLearnedLoops(log, ['axis', 'fifties']);
+  assert.equal(log.loops.fifties, day(11, 29).toISOString(), 'a real date is kept');
+  log = markLoopLearned(log, 'axis', day(11, 30)); // axis dipped and came back: no new entry
+  assert.deepEqual(weeklyGains(log, day(11, 30)).loops, ['fifties']);
+  assert.equal(seedLearnedLoops(log, ['axis']), log);
 });

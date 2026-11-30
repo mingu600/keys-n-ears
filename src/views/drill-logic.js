@@ -70,3 +70,7 @@ export function inversionPoolFromSongs(songs) {
   }
   return out;
 }
+
+// Answers that feed Home's "what got better" card. Voice-leading times include the smoother-move retry, so they
+// would make a chord look slower or faster depending on mode, not skill.
+export const logsDrillTime = ({ timed, usedHint, voiceLeading }) => timed && !usedHint && !voiceLeading;
