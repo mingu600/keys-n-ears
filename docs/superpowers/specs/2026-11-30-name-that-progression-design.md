@@ -94,6 +94,7 @@ Fixed list, in introduction order. Each chord is a degree (semitones above the t
 - **Mode per loop:** a loop is asked in **bass mode** until `prog:<id>:bass` is solid, then in **chords mode**.
 - **Picking:** `pickNext` over the open loops, keyed by the loop's current-mode key, never the same loop twice in a row.
 - Setting **"All loops"** (default off): opens all 8 regardless of progress. Opened loops still start in bass mode until their bass key is solid (Claude's call).
+- **Surprise bass rounds (added 2026-11-30):** while any open loop is still in bass mode, a loop already in chords mode is asked in bass mode 30% of the time, so the mode line doesn't give the loop away. These rounds are practice only and record no score, so a learned loop can never be pushed back to bass or re-lock later loops.
 - **No step-down (Claude's call):** mode derives only from the bass key, so a loop in chords mode stays there even if chords answers get worse; weak chords answers just make it come up more often.
 
 ### 5.3 A round (both levels)

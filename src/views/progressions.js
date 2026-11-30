@@ -28,7 +28,7 @@ import {
   CORE_LOOPS, pickTonic, buildLoop, slotsFromChords, matchCoreLoop, sequenceEvents,
   loopKey, openLoops, loopMode, loopStatus, songPool, songKey, isSolid, roundScore,
   openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing,
-  roundMode, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE,
+  roundMode, scoredRound, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE,
 } from './progressions-logic.js';
 import { h, put } from './dom.js';
 
@@ -365,7 +365,7 @@ function loopsTab(root, ctx) {
     const chords = buildLoop(loop, tonic);
     const key = { tonic, mode: loop.mode };
     const mode = roundMode(stats, loop.id, Math.random, { all: settings.allLoops });
-    cur = { loop, tonic, key, mode, chords };
+    cur = { loop, tonic, key, mode, chords, scored: scoredRound(stats, loop.id, mode) };
     keyLine.textContent = `Key: ${tonic} ${loop.mode}`;
     modeLine.textContent = MODE_LINE[mode];
     endEl.replaceChildren();
@@ -381,7 +381,7 @@ function loopsTab(root, ctx) {
   function endOfRound(result) {
     if (!alive || !cur) return;
     if (settings.drone) stopDrone(); // else the 2 s timer (or Play again's stop) already handles it
-    recordStat(loopKey(cur.loop.id, cur.mode), result.score);
+    if (cur.scored) recordStat(loopKey(cur.loop.id, cur.mode), result.score);
     const songs = library.get(cur.loop.id) ?? [];
     put(endEl, h('div', { class: 'panel studio-solved' },
       h('h3', {}, result.revealed ? 'Revealed' : 'Got it!'),

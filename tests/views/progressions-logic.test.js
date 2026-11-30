@@ -5,7 +5,7 @@ import {
   matchCoreLoop, promptVoicing, sequenceEvents,
   isSolid, openLoops, loopMode, loopKey, songKey, loopStatus, songPool, promptSlots,
   roundScore, QUALITY_LEVELS, openQualities, nameItScore, QUALITY_LABELS,
-  pickSingleChord, roundMode, loopLibrary, clearTarget,
+  pickSingleChord, roundMode, scoredRound, loopLibrary, clearTarget,
 } from '../../src/views/progressions-logic.js';
 import { makeChord } from '../../src/theory/chords.js';
 import { toRoman } from '../../src/theory/roman.js';
@@ -225,4 +225,12 @@ test('clearTarget prefers the last filled slot over wrong ones', () => {
   assert.equal(clearTarget(['filled', 'wrong', 'right']), 0);
   assert.equal(clearTarget(['wrong', 'right', 'wrong']), 2);
   assert.equal(clearTarget(['right', 'empty', 'revealed']), -1);
+});
+
+test('scoredRound: surprise bass rounds on a chords-mode loop are not scored', () => {
+  const solid = { n: 3, ema: 0.2 };
+  const st = { 'prog:axis:bass': solid };
+  assert.equal(scoredRound(st, 'axis', 'bass'), false); // learned loop re-asked in bass: practice only
+  assert.equal(scoredRound(st, 'axis', 'chords'), true);
+  assert.equal(scoredRound(st, 'fifties', 'bass'), true); // still learning its bass: scored
 });

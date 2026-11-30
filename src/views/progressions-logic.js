@@ -97,6 +97,10 @@ export function roundMode(stats, id, rand = Math.random, { all = false } = {}) {
   return anyBass && rand() < BASS_MIX ? 'bass' : 'chords';
 }
 
+// A surprise bass round on a loop already in chords mode is practice only: scoring it could push a learned
+// loop's bass key back below solid and re-lock loops, which the spec rules out ("no step-down").
+export const scoredRound = (stats, id, askedMode) => !(askedMode === 'bass' && loopMode(stats, id) === 'chords');
+
 // Songs in a song pool per core loop: exact matchCoreLoop sections first ({ exact: true }), then sections on the
 // same chord cycle (loopFamily id equal to the core loop's, { exact: false }). One entry per song per loop.
 export function loopLibrary(pool) {
