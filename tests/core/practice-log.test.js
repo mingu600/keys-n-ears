@@ -1,3 +1,4 @@
+process.env.TZ = 'America/New_York'; // pin DST behavior regardless of the machine's zone
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addActivity, minutesOn } from '../../src/core/practice-log.js';
@@ -73,4 +74,10 @@ test('currentStreak crosses month start and DST end', () => {
   let log = {};
   for (const [m, d] of [[9, 30], [9, 31], [10, 1], [10, 2]]) log = withMinutes(log, new Date(2026, m, d), 12);
   assert.equal(currentStreak(log, new Date(2026, 10, 2, 20)), 4);
+});
+
+test('currentStreak survives spring-forward (a 23-hour day)', () => {
+  let log = {};
+  for (const d of [6, 7, 8, 9]) log = withMinutes(log, new Date(2026, 2, d), 12);
+  assert.equal(currentStreak(log, new Date(2026, 2, 9, 20)), 4);
 });
