@@ -17,9 +17,15 @@ test('all seeds load cleanly', async () => {
     const { song, errors } = normalizeSong(raw);
     assert.deepEqual(errors, [], raw.id);
     assert.equal(song.verified, false, raw.id);
-    assert.equal(song.youtube.id, null, raw.id);
+    assert.ok(song.youtube.id === null || /^[A-Za-z0-9_-]{11}$/.test(song.youtube.id), raw.id);
   }
   for (const g of GENRES) assert.ok(songs.filter(s => s.genres[0] === g).length >= 7, g);
+});
+
+test('most seeds have a YouTube link', async () => {
+  const songs = await loadSeeds();
+  const linked = songs.filter(s => s.youtube.id !== null);
+  assert.ok(linked.length >= Math.ceil(songs.length * 0.9), `${linked.length}/${songs.length}`);
 });
 
 test('most seed sections yield a loop family', async () => {
