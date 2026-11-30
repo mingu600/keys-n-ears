@@ -219,6 +219,18 @@ details.notes { margin: 1rem 0; }
 .recent-list { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.25rem; }
 select.status { font: inherit; }
 
+/* ---------- song studio ---------- */
+.studio-head { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.75rem; }
+.studio-head h2 { margin: 0; }
+.studio-rate { margin-left: auto; font-size: 0.85rem; color: var(--muted); }
+.studio-rate select, .studio select { font: inherit; min-height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--fg); padding: 0 0.5rem; }
+.studio .yt { margin-bottom: 0.5rem; }
+.studio-form { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin: 0.75rem 0 0.25rem; }
+.chip { padding: 0.2rem 0.8rem; }
+.chip.unmarked { color: var(--muted); border-style: dashed; }
+.chip.next { border-color: var(--lilac-deep); box-shadow: 0 0 0 2px var(--lilac); }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 600; }
+
 /* ---------- cozy layer: sky, clouds, floating notes, piano mark ---------- */
 .brand-art { width: 40px; height: 40px; flex: none; }
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }

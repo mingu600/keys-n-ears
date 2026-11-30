@@ -64,6 +64,7 @@ export async function createYouTube(el) {
     seek(t) { player.seekTo(t, true); },
     setRate(r) { player.setPlaybackRate(r); },
     time() { return player.getCurrentTime(); },
+    duration() { return player.getDuration(); },
     setLoop(a, b) { loop = { a, b }; clearInterval(loopTimer); loopTimer = setInterval(tickLoop, 100); },
     clearLoop() { loop = null; clearInterval(loopTimer); },
     on(type, fn) { handlers[type].push(fn); return () => { handlers[type] = handlers[type].filter(f => f !== fn); }; },
