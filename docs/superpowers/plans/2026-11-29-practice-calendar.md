@@ -42,7 +42,7 @@
   - `monthDays(log, date: Date) -> Array<{ date: Date, minutes: number }>` — one entry per day of `date`'s month, in order, each `date` at local midnight.
   - `currentStreak(log, today: Date) -> number`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 import { STREAK_MIN, shadeLevel, monthDays, currentStreak } from '../../src/core/practice-log.js';
@@ -85,21 +85,21 @@ test('currentStreak crosses month start and DST end', () => {
 });
 ```
 
-- [ ] **Step 2: Run and confirm failure**
+- [x] **Step 2: Run and confirm failure**
 
 Run: `npm test`
 Expected: FAIL — `STREAK_MIN` / `shadeLevel` not exported.
 
-- [ ] **Step 3: Implement the four exports in `src/core/practice-log.js`**
+- [x] **Step 3: Implement the four exports in `src/core/practice-log.js`**
 
 Step days with `new Date(y, m, d - 1)` (local calendar math, DST-safe). `currentStreak`: start at today if `minutesOn(log, today) >= STREAK_MIN`, else yesterday; walk back while the day reaches `STREAK_MIN`. Reuse `minutesOn`.
 
-- [ ] **Step 4: Run and confirm pass**
+- [x] **Step 4: Run and confirm pass**
 
 Run: `npm test`
 Expected: all tests PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/core/practice-log.js tests/core/practice-log.test.js
@@ -117,7 +117,7 @@ git commit -m "feat(practice-log): month days, shade levels, 10-minute streak"
 - Consumes: Task 1 exports, plus `minutesOn` and `h` (`h(tag, attrs, ...kids)` from `src/views/dom.js`).
 - Produces: `renderCalendar(log, today: Date) -> HTMLElement`
 
-- [ ] **Step 1: Implement `renderCalendar(log, today)` in `src/ui/calendar.js`**
+- [x] **Step 1: Implement `renderCalendar(log, today)` in `src/ui/calendar.js`**
 
 Structure (class names fixed for the CSS):
 - `div.calendar`
@@ -125,11 +125,11 @@ Structure (class names fixed for the CSS):
   - `div.cal-grid`: 7 `span.cal-dow` headers `S M T W T F S`, then leading empty `span.cal-pad` cells for the first weekday (`getDay()`, Sunday = 0), then one `span.cal-day.lvl-N` per day with the date number and `title` like `Nov 12: 14 min` (`toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`). Add class `today` on today and `future` on days after today.
   - `p.cal-today`: `Today: N min`.
 
-- [ ] **Step 2: Mount it in `src/views/home.js`**
+- [x] **Step 2: Mount it in `src/views/home.js`**
 
 Replace `h('p', {}, \`Today: ${mins} min practiced\`)` with `renderCalendar(ctx?.practiceLog ?? {}, new Date())`; drop the now-unused `mins` and the `minutesOn` import.
 
-- [ ] **Step 3: Style it in `style.css`**
+- [x] **Step 3: Style it in `style.css`**
 
 - `.cal-grid`: 7-column grid, compact cells (~2rem), small gap, rounded cells.
 - Levels: `lvl-0` `var(--panel)` with `var(--border)` border; `lvl-1` `var(--accent-soft)`; `lvl-2` `var(--teal)`; `lvl-3` `var(--accent)` with `color: var(--panel)` (readable in both themes).
@@ -148,7 +148,7 @@ location.hash = '#/library'; setTimeout(() => (location.hash = '#/'), 300);
 Expected: Nov 3 faint, Nov 10 medium, Nov 26 full, streak `Streak: 3 days`. Keep the seed in memory only: do not call `ctx.store.set`.
 Check dark mode (devtools → emulate `prefers-color-scheme: dark`): level 3 text readable. `npm test` still passes.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/ui/calendar.js src/views/home.js style.css

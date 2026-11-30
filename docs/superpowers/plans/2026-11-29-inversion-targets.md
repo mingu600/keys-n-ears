@@ -38,7 +38,7 @@
 - Produces: `isInvertible(quality: string) -> boolean`
 - Produces: `buildInversionPool(families: string[]) -> { pool: chord[], fellBack: boolean }` — every invertible quality in `families`, roots from MAJOR_ROOTS / MINOR_ROOTS as `buildPool` does, inversions `0..tones.length-1`. When no invertible quality is in `families`, uses `['triads']` and `fellBack: true`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```js
 test('inversion targets label both forms', () => {
@@ -67,10 +67,10 @@ test('inversion pool sizes and fallback', () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node --test tests/theory/chords.test.js` — expect FAIL (`inversionTarget` not exported).
-- [ ] **Step 3: Implement** the four exports above in `src/theory/chords.js`.
-- [ ] **Step 4: Run** `npm test` — expect all PASS.
-- [ ] **Step 5: Commit** `git commit -am "feat(theory): inversion targets and pool"`
+- [x] **Step 2: Run** `node --test tests/theory/chords.test.js` — expect FAIL (`inversionTarget` not exported).
+- [x] **Step 3: Implement** the four exports above in `src/theory/chords.js`.
+- [x] **Step 4: Run** `npm test` — expect all PASS.
+- [x] **Step 5: Commit** `git commit -am "feat(theory): inversion targets and pool"`
 
 ### Task 2: Inversion pool from songs
 
@@ -82,7 +82,7 @@ test('inversion pool sizes and fallback', () => {
 - Consumes: `poolFromSongs`, `inversionTarget`, `isInvertible`, `QUALITIES` (Task 1).
 - Produces: `inversionPoolFromSongs(songs) -> chord[]` — unique `root+quality` pairs from `poolFromSongs(songs)`, invertible only, expanded to every inversion via `inversionTarget`.
 
-- [ ] **Step 1: Write failing test**
+- [x] **Step 1: Write failing test**
 
 ```js
 test('inversionPoolFromSongs expands invertible song chords', () => {
@@ -92,10 +92,10 @@ test('inversionPoolFromSongs expands invertible song chords', () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node --test tests/views/drill-logic.test.js` — expect FAIL.
-- [ ] **Step 3: Implement** `inversionPoolFromSongs` in `src/views/drill-logic.js`.
-- [ ] **Step 4: Run** `npm test` — expect all PASS.
-- [ ] **Step 5: Commit** `git commit -am "feat(drill): inversion pool from songs"`
+- [x] **Step 2: Run** `node --test tests/views/drill-logic.test.js` — expect FAIL.
+- [x] **Step 3: Implement** `inversionPoolFromSongs` in `src/views/drill-logic.js`.
+- [x] **Step 4: Run** `npm test` — expect all PASS.
+- [x] **Step 5: Commit** `git commit -am "feat(drill): inversion pool from songs"`
 
 ### Task 3: Inversions mode in the drill view
 
@@ -105,8 +105,8 @@ test('inversionPoolFromSongs expands invertible song chords', () => {
 **Interfaces:**
 - Consumes: `buildInversionPool` (Task 1), `inversionPoolFromSongs` (Task 2).
 
-- [ ] **Step 1:** Add `<option value="inversions">Inversions</option>` to the Mode select.
-- [ ] **Step 2:** In `rebuildPool`, when `state.settings.mode === 'inversions'`: songs source uses `inversionPoolFromSongs` (empty → fall back with the existing note text); otherwise `buildInversionPool(families)`, and when `fellBack`, set `state.poolNote = 'Inversions use triads and 7ths, so using triads.'`. Other modes unchanged. `nextChord` needs no change (mode isn't `lead`, so it uses `pickNext`).
-- [ ] **Step 3: Run** `npm test` — expect all PASS.
+- [x] **Step 1:** Add `<option value="inversions">Inversions</option>` to the Mode select.
+- [x] **Step 2:** In `rebuildPool`, when `state.settings.mode === 'inversions'`: songs source uses `inversionPoolFromSongs` (empty → fall back with the existing note text); otherwise `buildInversionPool(families)`, and when `fellBack`, set `state.poolNote = 'Inversions use triads and 7ths, so using triads.'`. Other modes unchanged. `nextChord` needs no change (mode isn't `lead`, so it uses `pickNext`).
+- [x] **Step 3: Run** `npm test` — expect all PASS.
 - [ ] **Step 4: Manual check** in the running worktree (`npm run dev` on a spare port): choose Inversions → prompts show labels; playing E-G-C for `C (root pos.)` doesn't count; Color-only shows the fallback note; switching to Single chords shows plain symbols again.
-- [ ] **Step 5: Commit** `git commit -am "feat(drill): inversions mode"`
+- [x] **Step 5: Commit** `git commit -am "feat(drill): inversions mode"`

@@ -33,8 +33,8 @@
 
 The worktree branched before Studio merged; `createChordCapture` exists only on `main`.
 
-- [ ] **Step 1:** `git rebase main` in the worktree (needs the user's OK if the permission check blocks it).
-- [ ] **Step 2:** `npm test` → PASS; `grep -n "export function createChordCapture" src/views/studio-logic.js` → one hit.
+- [x] **Step 1:** `git rebase main` in the worktree (needs the user's OK if the permission check blocks it).
+- [x] **Step 2:** `npm test` → PASS; `grep -n "export function createChordCapture" src/views/studio-logic.js` → one hit.
 
 ### Task 1: `chordDiff` in chords.js
 
@@ -43,7 +43,7 @@ The worktree branched before Studio merged; `createChordCapture` exists only on 
 **Interfaces:**
 - Produces: `chordDiff(chord, heldNotes, { lenient = true, strict = false } = {}) -> { missing: string[], extra: string[], wrongBass: boolean }`; `roleLabel(semis: number) -> string`; `ROLE_PC: Record<string, number>` (label → semitone mod 12).
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```js
 test('chordDiff names missing and extra tones by role', () => {
@@ -74,10 +74,10 @@ test('chordDiff is empty exactly when matches is true', () => {
 });
 ```
 
-- [ ] **Step 2:** `node --test tests/theory/chords.test.js` → FAIL (`chordDiff` not exported).
-- [ ] **Step 3: Implement.** Mirror `matches()` rule-for-rule: required set = `essential` (unless strict) else all tones minus the lenient-droppable perfect 5th; missing labels come from each missing tone's `semis`; extra = held pcs not in `chord.pcs` and not `bassPc`, labelled `roleLabel((pc - rootPc + 12) % 12)`; `wrongBass` = `bassPc !== null` and lowest held note's pc ≠ `bassPc`. Empty `heldNotes` → every required tone missing. Order labels by semitone. Labels: 0 `root`, 1 `♭2`, 2 `2`, 3 `♭3`, 4 `3`, 5 `4`, 6 `♭5`, 7 `5`, 8 `♯5`, 9 `6`, 10 `♭7`, 11 `7`, 13 `♭9`, 14 `9`, 15 `♯9`, 17 `11`, 21 `13`.
-- [ ] **Step 4:** Same command → PASS; `npm test` → PASS.
-- [ ] **Step 5:** `git commit -am "feat(theory): chordDiff names missing and extra chord tones"`
+- [x] **Step 2:** `node --test tests/theory/chords.test.js` → FAIL (`chordDiff` not exported).
+- [x] **Step 3: Implement.** Mirror `matches()` rule-for-rule: required set = `essential` (unless strict) else all tones minus the lenient-droppable perfect 5th; missing labels come from each missing tone's `semis`; extra = held pcs not in `chord.pcs` and not `bassPc`, labelled `roleLabel((pc - rootPc + 12) % 12)`; `wrongBass` = `bassPc !== null` and lowest held note's pc ≠ `bassPc`. Empty `heldNotes` → every required tone missing. Order labels by semitone. Labels: 0 `root`, 1 `♭2`, 2 `2`, 3 `♭3`, 4 `3`, 5 `4`, 6 `♭5`, 7 `5`, 8 `♯5`, 9 `6`, 10 `♭7`, 11 `7`, 13 `♭9`, 14 `9`, 15 `♯9`, 17 `11`, 21 `13`.
+- [x] **Step 4:** Same command → PASS; `npm test` → PASS.
+- [x] **Step 5:** `git commit -am "feat(theory): chordDiff names missing and extra chord tones"`
 
 ### Task 2: `src/core/slips.js`
 
@@ -91,7 +91,7 @@ test('chordDiff is empty exactly when matches is true', () => {
   - `commonSlips(slips: unknown, { min = 3, max = 5 } = {}) -> { quality, label, item, count, total }[]` — `label` = `QUALITIES[q].symbol || 'maj'`; non-array input → `[]`.
   - `appendSlip(store, slip, cap = 500) -> Promise<Slip[]>` — re-reads `chordSlips` right before writing.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```js
 const slip = (quality, missing, extra = [], wrongBass = false, at = '2026-11-29T10:00:00Z') =>
@@ -129,10 +129,10 @@ test('appendSlip keeps the latest 500 and tolerates bad data', async () => {
 });
 ```
 
-- [ ] **Step 2:** `node --test tests/core/slips.test.js` → FAIL (module missing).
-- [ ] **Step 3: Implement** the four functions. Swap test: `Math.abs(ROLE_PC[a] - ROLE_PC[b])` is 1 or 11. `makeSlip` copies `chord.id`, `chord.quality`, diff fields, `at.toISOString()`.
-- [ ] **Step 4:** Same command → PASS.
-- [ ] **Step 5:** `git add src/core/slips.js tests/core/slips.test.js && git commit -m "feat(core): chord slip items, aggregation and storage"`
+- [x] **Step 2:** `node --test tests/core/slips.test.js` → FAIL (module missing).
+- [x] **Step 3: Implement** the four functions. Swap test: `Math.abs(ROLE_PC[a] - ROLE_PC[b])` is 1 or 11. `makeSlip` copies `chord.id`, `chord.quality`, diff fields, `at.toISOString()`.
+- [x] **Step 4:** Same command → PASS.
+- [x] **Step 5:** `git add src/core/slips.js tests/core/slips.test.js && git commit -m "feat(core): chord slip items, aggregation and storage"`
 
 ### Task 3: Log slips from Chord Drill
 
@@ -141,11 +141,11 @@ test('appendSlip keeps the latest 500 and tolerates bad data', async () => {
 **Interfaces:**
 - Consumes: `createChordCapture` (`src/views/studio-logic.js`), `chordDiff`, `matches` (`chords.js`), `makeSlip`, `appendSlip` (`slips.js`), `ctx.midi.on('note', ({ type, note }) => …)`.
 
-- [ ] **Step 1:** `let capture = createChordCapture()`; reset it at the top of `nextChord()`.
-- [ ] **Step 2:** Subscribe `midi.on('note')`: `on` → `capture.on(note)`; `off` → `const notes = capture.off(note)`. If `notes && notes.length >= 2 && !state.solved && state.current && !matches(state.current, notes, opts)`, build `makeSlip(state.current, chordDiff(state.current, notes, opts), new Date())` where `opts = { lenient, strict }` from settings. Unsubscribe in the cleanup.
-- [ ] **Step 3:** Chain writes: `slipWrite = slipWrite.then(() => appendSlip(ctx.store, slip)).catch((e) => console.error('chord slip not saved', e))`; skip when `!ctx.store`.
+- [x] **Step 1:** `let capture = createChordCapture()`; reset it at the top of `nextChord()`.
+- [x] **Step 2:** Subscribe `midi.on('note')`: `on` → `capture.on(note)`; `off` → `const notes = capture.off(note)`. If `notes && notes.length >= 2 && !state.solved && state.current && !matches(state.current, notes, opts)`, build `makeSlip(state.current, chordDiff(state.current, notes, opts), new Date())` where `opts = { lenient, strict }` from settings. Unsubscribe in the cleanup.
+- [x] **Step 3:** Chain writes: `slipWrite = slipWrite.then(() => appendSlip(ctx.store, slip)).catch((e) => console.error('chord slip not saved', e))`; skip when `!ctx.store`.
 - [ ] **Step 4: Manual check** (`npm run dev`, `#/drill`, QWERTY keys): play C–E–G for Cmaj7 and release → `await ctx.store.get('chordSlips')` (devtools console; `window.ctx` exists on localhost) shows `missing: ['7']`. Play a correct chord, keep holding through the advance, release → no new slip. One stray key released alone → no slip. `npm test` → PASS.
-- [ ] **Step 5:** `git commit -am "feat(drill): log missing and extra notes on wrong chords"`
+- [x] **Step 5:** `git commit -am "feat(drill): log missing and extra notes on wrong chords"`
 
 ### Task 4: Home "Common slips"
 
@@ -154,6 +154,6 @@ test('appendSlip keeps the latest 500 and tolerates bad data', async () => {
 **Interfaces:**
 - Consumes: `commonSlips` (`slips.js`), `h`, `put` (`dom.js`).
 
-- [ ] **Step 1:** Append `<h2 class="section">Common slips</h2>` and a `div.slips` after Recent. In the existing async block, read `chordSlips` (try/catch → `[]`), render `commonSlips(...)` as `ul.recent-list` rows: `h('li', {}, h('strong', {}, r.label), ` ${r.item} `, h('span', { class: 'muted' }, `· ${r.count} of ${r.total} misses`))`, or the empty-state `p.muted`.
+- [x] **Step 1:** Append `<h2 class="section">Common slips</h2>` and a `div.slips` after Recent. In the existing async block, read `chordSlips` (try/catch → `[]`), render `commonSlips(...)` as `ul.recent-list` rows: `h('li', {}, h('strong', {}, r.label), ` ${r.item} `, h('span', { class: 'muted' }, `· ${r.count} of ${r.total} misses`))`, or the empty-state `p.muted`.
 - [ ] **Step 2: Manual check:** after Task 3's misses (≥ 3 for one quality) home shows the row; with an empty store it shows the empty text. `npm test` → PASS.
-- [ ] **Step 3:** `git commit -am "feat(home): show the most common chord slip per quality"`
+- [x] **Step 3:** `git commit -am "feat(home): show the most common chord slip per quality"`

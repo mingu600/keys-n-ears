@@ -41,13 +41,13 @@
 **Interfaces:**
 - Produces: seeds where `youtube.id` is an 11-char id (`/^[A-Za-z0-9_-]{11}$/`) or `null`.
 
-- [ ] **Step 1: Change the seed test.** Replace the `null` assertion with: `assert.ok(song.youtube.id === null || /^[A-Za-z0-9_-]{11}$/.test(song.youtube.id), raw.id)`, and a new test `'most seeds have a YouTube link'` asserting at least 90% of seed songs have a non-null id.
-- [ ] **Step 2: Run** `node --test tests/library/seeds.test.js`. Expected: the new 90% test FAILS.
-- [ ] **Step 3: Write `scripts/check-youtube.mjs`** (Node 18+, dev-only, not loaded by the app). For every song in `data/seeds/*.json` with a `youtube.id`, GET `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<id>&format=json`. Print one line per song: `OK  <id> <song title> | <oembed title> — <author_name>`, or `FAIL <id> <song title> <http status>` (401 = embedding disabled, 404 = missing). Exit 1 if any FAIL.
-- [ ] **Step 4: Find a link for each song** with web search. Prefer the official video, then official audio ("Topic" channel), then a well-known official live version. Write the id into the seed. Set `offset` only if the video has a long non-music intro (seconds to the first note).
-- [ ] **Step 5: Run** `node scripts/check-youtube.mjs`. For every FAIL, or OK whose oEmbed title/author clearly isn't the song, find another or set `null`. Repeat until it exits 0.
-- [ ] **Step 6: Run** `npm test`. Expected: all pass.
-- [ ] **Step 7: Commit** `git add data/seeds scripts tests/library/seeds.test.js && git commit -m "feat(data): checked YouTube links for seed songs"`, with a commit body listing every song left at `null` and why.
+- [x] **Step 1: Change the seed test.** Replace the `null` assertion with: `assert.ok(song.youtube.id === null || /^[A-Za-z0-9_-]{11}$/.test(song.youtube.id), raw.id)`, and a new test `'most seeds have a YouTube link'` asserting at least 90% of seed songs have a non-null id.
+- [x] **Step 2: Run** `node --test tests/library/seeds.test.js`. Expected: the new 90% test FAILS.
+- [x] **Step 3: Write `scripts/check-youtube.mjs`** (Node 18+, dev-only, not loaded by the app). For every song in `data/seeds/*.json` with a `youtube.id`, GET `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<id>&format=json`. Print one line per song: `OK  <id> <song title> | <oembed title> — <author_name>`, or `FAIL <id> <song title> <http status>` (401 = embedding disabled, 404 = missing). Exit 1 if any FAIL.
+- [x] **Step 4: Find a link for each song** with web search. Prefer the official video, then official audio ("Topic" channel), then a well-known official live version. Write the id into the seed. Set `offset` only if the video has a long non-music intro (seconds to the first note).
+- [x] **Step 5: Run** `node scripts/check-youtube.mjs`. For every FAIL, or OK whose oEmbed title/author clearly isn't the song, find another or set `null`. Repeat until it exits 0.
+- [x] **Step 6: Run** `npm test`. Expected: all pass.
+- [x] **Step 7: Commit** `git add data/seeds scripts tests/library/seeds.test.js && git commit -m "feat(data): checked YouTube links for seed songs"`, with a commit body listing every song left at `null` and why.
 
 ### Task 2: Edited songs inherit the seed's link
 
@@ -58,11 +58,11 @@
 **Interfaces:**
 - Produces: `mergeLibrary(seeds, packs, userSongs)`; a user song whose `youtube?.id` is null takes `youtube` (`id` and `offset`) from the seed/pack song with the same id, if that has an id.
 
-- [ ] **Step 1: Write failing tests** `'mergeLibrary: edited song with no link inherits seed link'` (seed `{id:'a', youtube:{id:'AAAAAAAAAAA', offset:3}}`, user `{id:'a', youtube:{id:null, offset:0}}` → merged `youtube` deep-equals `{id:'AAAAAAAAAAA', offset:3}`, `source === 'seed-edited'`), and `'mergeLibrary: user link wins'` (user id `'BBBBBBBBBBB'` stays). Also: user song with no `youtube` field at all inherits too.
-- [ ] **Step 2: Run** `node --test tests/library/library.test.js`. Expected: FAIL.
-- [ ] **Step 3: Implement** in the user-song loop of `mergeLibrary`.
-- [ ] **Step 4: Run** `npm test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(library): edited seed songs inherit the checked YouTube link`.
+- [x] **Step 1: Write failing tests** `'mergeLibrary: edited song with no link inherits seed link'` (seed `{id:'a', youtube:{id:'AAAAAAAAAAA', offset:3}}`, user `{id:'a', youtube:{id:null, offset:0}}` → merged `youtube` deep-equals `{id:'AAAAAAAAAAA', offset:3}`, `source === 'seed-edited'`), and `'mergeLibrary: user link wins'` (user id `'BBBBBBBBBBB'` stays). Also: user song with no `youtube` field at all inherits too.
+- [x] **Step 2: Run** `node --test tests/library/library.test.js`. Expected: FAIL.
+- [x] **Step 3: Implement** in the user-song loop of `mergeLibrary`.
+- [x] **Step 4: Run** `npm test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(library): edited seed songs inherit the checked YouTube link`.
 
 ### Task 3: Studio logic — form, marks, slots, checking
 
@@ -85,7 +85,7 @@
   - `checkChord(slot, notes: number[], { strict }) -> boolean` — `matches(slot.chord, notes, { lenient: true, strict })`; false if `slot.chord` null.
   - `checkRound(slots, answers, checkOne) -> ('right'|'wrong'|'empty')[]` — `answers[i]` undefined/null → `'empty'`.
 
-- [ ] **Step 1: Write failing tests** (one `test()` each):
+- [x] **Step 1: Write failing tests** (one `test()` each):
   - `formOf` returns `song.form` mapped; with no `form`, `[{section:'Verse'},{section:'Chorus'}]` for two sections.
   - `marksFor` all-null on youtubeId mismatch; pads short `starts` with null; truncates long ones.
   - `loopRange([10, null, 40, 30], 0, 200)` → `{a:10, b:40}`; `loopRange([10,null,40,30], 2, 200)` → `{a:40, b:200}` (30 is not > 40); index with null start → `null`.
@@ -95,10 +95,10 @@
   - `checkKey({tonic:'Eb',mode:'major'}, 63)` and `(…, 51)` true; `64` false.
   - `checkChord` C major slot with `[48,64,67]` true, `[48,62,67]` false; `{strict:true}` on a 9th chord missing the 5th is false.
   - `checkRound` gives `['right','wrong','empty']` for three slots.
-- [ ] **Step 2: Run** `node --test tests/views/studio-logic.test.js`. Expected: FAIL (module missing).
-- [ ] **Step 3: Implement** the functions above in `src/views/studio-logic.js` (pure; no DOM, no storage).
-- [ ] **Step 4: Run** `npm test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(studio): pure logic for form, marks, slots and checking`.
+- [x] **Step 2: Run** `node --test tests/views/studio-logic.test.js`. Expected: FAIL (module missing).
+- [x] **Step 3: Implement** the functions above in `src/views/studio-logic.js` (pure; no DOM, no storage).
+- [x] **Step 4: Run** `npm test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(studio): pure logic for form, marks, slots and checking`.
 
 ### Task 4: Studio logic — chord capture, scoring, stats, flags
 
@@ -116,15 +116,15 @@
   - `upsertFlag(flags: Flag[], flag) -> Flag[]` (same id replaces) and `removeFlag(flags, id) -> Flag[]`.
   - `flagsText(flags: Flag[]) -> string` — one line per flag: `"<title> — <artist> | <section> chord <slotIndex+1>: chart <chartSymbol>, heard <heard joined by space> | youtube <id or none> | <YYYY-MM-DD>"`, preceded by the header line `Chart flags from Song Studio (please check these charts):`.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - capture: on 60, on 64, on 67, off 67, off 64 → `null` each; off 60 → `[60,64,67]`. Partial release then re-press (on 60, on 64, off 64, on 65, off 60 → `null`, off 65) → `[60,65]` (peak count ties at 2; latest wins).
   - `slotScore` cases: overridden → null; revealed → 1; first wrong → 0.7; helped → 0.7; clean → 0.2.
   - `applyStats('{"settings":{"strict":true},"stats":{}}', [{chordId:'C',score:0.2}], 5)` → parsed has `settings.strict === true` and `stats['chord:C'].n === 1`; `applyStats(null, …)` works; `applyStats('not json', …)` works.
   - `upsertFlag` replaces same id; `flagsText` exact string for one flag (title `Let It Be`, artist `The Beatles`, section `Verse`, slotIndex 2, chartSymbol `Am`, heard `['A','C','E','G']`, youtubeId null, at `2026-11-29T10:00:00Z`).
-- [ ] **Step 2: Run** `node --test tests/views/studio-logic.test.js`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npm test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(studio): chord capture, scoring, stats and chart flags`.
+- [x] **Step 2: Run** `node --test tests/views/studio-logic.test.js`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `npm test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat(studio): chord capture, scoring, stats and chart flags`.
 
 ### Task 5: Studio view — picker, player, section marking, loops
 
@@ -136,15 +136,15 @@
 - Consumes: Task 3 functions; `createYouTube(el)` → `{ load(id,start), play, pause, seek, setRate, time, setLoop(a,b), clearLoop, on('state'|'error', fn), destroy }` (no `duration()`: add `duration() { return player.getDuration(); }` to `src/core/youtube.js`); `ctx.store.get/set`, `ctx.library.songs`, `ctx.settings.genres`, `filterByGenre`; `isTextEntryTarget`; view contract `mount(el, params, ctx) -> cleanup()` as in `src/views/drill.js`.
 - Produces: routes `#/studio` and `#/studio/:id`; in-view state `{ song, form, starts, selected: number|null }` used by Task 6.
 
-- [ ] **Step 1: Add routes** `['/studio', …]` and `['/studio/:id', …]` both importing `./views/studio.js`.
-- [ ] **Step 2: Picker (`#/studio`):** songs from `filterByGenre(ctx.library.songs, ctx.settings.genres)`, each row: title, artist, status (kv `songStatus`), "needs marking" when `marksFor` is all null, link to `#/studio/<id>`. A "Surprise me" button picks a random song, `learning` songs weighted 3×.
-- [ ] **Step 3: Song page (`#/studio/:id`):** header (title, artist, `unverified` badge when `!song.verified`, `flagged` badge when any `chartFlags` entry has this `songId`), the player, speed select `0.5 / 0.75 / 1×` → `setRate`, form chips from `formOf`.
-- [ ] **Step 4: Marking flow** (starts automatically when all marks are null and the song has a link; also via "Re-mark sections"): play from `youtube.offset`; highlight `nextUnmarked`; Space or "Mark" button stamps `player.time()`; Backspace undoes the last stamp; "Done" or the last stamp saves `{ youtubeId, starts }` into kv `sectionMarks[song.id]` (read-modify-write the map). Ignore keys when `isTextEntryTarget(e.target)`.
-- [ ] **Step 5: Loops:** clicking a marked chip selects it and calls `setLoop` with `loopRange(starts, i, player.duration())`, then seeks to `a` and plays. Unmarked chips show "mark first" and do nothing else.
-- [ ] **Step 6: No link or `not-embeddable`:** hide the player, show "Open on YouTube" (`https://www.youtube.com/results?search_query=<artist title>` when no id, else the watch URL) and a "Play on piano" button that plays the selected section's slots in order with `ctx.sound.playNotes(revealVoicing(slot.chord))` about 1 s apart (skip null chords). Chips stay selectable without marks in this mode.
-- [ ] **Step 7: Opening a song** calls `updateSongStatus(ctx.store, id, new Date())` (touch only).
+- [x] **Step 1: Add routes** `['/studio', …]` and `['/studio/:id', …]` both importing `./views/studio.js`.
+- [x] **Step 2: Picker (`#/studio`):** songs from `filterByGenre(ctx.library.songs, ctx.settings.genres)`, each row: title, artist, status (kv `songStatus`), "needs marking" when `marksFor` is all null, link to `#/studio/<id>`. A "Surprise me" button picks a random song, `learning` songs weighted 3×.
+- [x] **Step 3: Song page (`#/studio/:id`):** header (title, artist, `unverified` badge when `!song.verified`, `flagged` badge when any `chartFlags` entry has this `songId`), the player, speed select `0.5 / 0.75 / 1×` → `setRate`, form chips from `formOf`.
+- [x] **Step 4: Marking flow** (starts automatically when all marks are null and the song has a link; also via "Re-mark sections"): play from `youtube.offset`; highlight `nextUnmarked`; Space or "Mark" button stamps `player.time()`; Backspace undoes the last stamp; "Done" or the last stamp saves `{ youtubeId, starts }` into kv `sectionMarks[song.id]` (read-modify-write the map). Ignore keys when `isTextEntryTarget(e.target)`.
+- [x] **Step 5: Loops:** clicking a marked chip selects it and calls `setLoop` with `loopRange(starts, i, player.duration())`, then seeks to `a` and plays. Unmarked chips show "mark first" and do nothing else.
+- [x] **Step 6: No link or `not-embeddable`:** hide the player, show "Open on YouTube" (`https://www.youtube.com/results?search_query=<artist title>` when no id, else the watch URL) and a "Play on piano" button that plays the selected section's slots in order with `ctx.sound.playNotes(revealVoicing(slot.chord))` about 1 s apart (skip null chords). Chips stay selectable without marks in this mode.
+- [x] **Step 7: Opening a song** calls `updateSongStatus(ctx.store, id, new Date())` (touch only).
 - [ ] **Step 8: Verify manually** with `npm run dev` on `localhost:8000/#/studio`: picker lists songs; a song plays; marking with Space works and survives reload; Space inside the genre select or a text field does nothing; loop repeats the chosen section; a song with `youtube.id: null` (temporarily, in devtools) shows the fallback. Run `npm test`: PASS.
-- [ ] **Step 9: Commit** `feat(studio): song picker, player, section marking and loops`.
+- [x] **Step 9: Commit** `feat(studio): song picker, player, section marking and loops`.
 
 ### Task 6: Studio view — steps, rounds, reveal, solved panel, flags, progress
 
@@ -155,17 +155,17 @@
 - Consumes: Task 3 and 4 functions; `ctx.midi.on('note', fn)` (payload `{type:'on'|'off', note}`) — subscribe on mount, unsubscribe in cleanup; `toRoman(chord, key)`, `loopFamily(loopOf(chords), key)`, `songProgressions(song)`; `parseNote`; `updateSongStatus`.
 - Produces: kv `chartFlags` (array of `Flag`), localStorage `chord-drill:v2` stats updates.
 
-- [ ] **Step 1: Step tabs** Key / Bass / Chords for the selected chip's section (`sectionKey`, `buildSlots`). Key tab disabled when `sectionKey` is null; Bass/Chords disabled when no slot has a chord. Null-chord slots are shown revealed and pre-marked right.
-- [ ] **Step 2: Input:** Key and Bass: each note-on fills the next empty slot (Key has one slot). Chords: feed notes to `createChordCapture`; a non-null `off` result fills the next empty slot. Backspace clears the last filled, unchecked-or-wrong slot. Show filled slots as neutral (note names / "chord ✓ played"), not right/wrong, until checked.
-- [ ] **Step 3: Check** (button or Enter): `checkRound` with `checkKey`/`checkBass`/`checkChord` (`strict` from `chord-drill:v2` settings). Mark slots right/wrong. Remember each slot's first check result. Wrong slots are cleared for the next round; right slots lock.
-- [ ] **Step 4: Help me** switch (off by default): each slot is checked as soon as it is filled; sets `helped` for those slots.
-- [ ] **Step 5: Reveal next / Reveal section:** reveal the first wrong-or-empty slot / all; revealed slots lock as revealed.
-- [ ] **Step 6: I hear something else:** on a wrong slot (Bass and Chords), button "Use what I played" → slot counts as right, `upsertFlag` a `makeFlag(...)` (heard = note names of the played notes via the chord's spelling or plain sharps) into kv `chartFlags` (read-modify-write).
-- [ ] **Step 7: Resolve → stats:** when a Chords slot becomes right, revealed or overridden, compute `slotScore` and, if non-null, `localStorage.setItem('chord-drill:v2', applyStats(localStorage.getItem('chord-drill:v2'), [{chordId: slot.chord.id, score}], Date.now()))` (wrap in try/catch).
-- [ ] **Step 8: Solved panel:** when every Chords slot is locked, show the slots' symbols with `toRoman(slot.chord, key)` (skip numerals when key null), the loop family `label`, and "same loop in N other songs" from `songProgressions` across `ctx.library.songs` (match on `family.id`), each a link to `#/studio/<id>`.
-- [ ] **Step 9: Footer:** `Learning` / `Can play` buttons → `updateSongStatus(ctx.store, id, new Date(), status)`; "Chart looks wrong" → `#/song/<id>/edit`.
+- [x] **Step 1: Step tabs** Key / Bass / Chords for the selected chip's section (`sectionKey`, `buildSlots`). Key tab disabled when `sectionKey` is null; Bass/Chords disabled when no slot has a chord. Null-chord slots are shown revealed and pre-marked right.
+- [x] **Step 2: Input:** Key and Bass: each note-on fills the next empty slot (Key has one slot). Chords: feed notes to `createChordCapture`; a non-null `off` result fills the next empty slot. Backspace clears the last filled, unchecked-or-wrong slot. Show filled slots as neutral (note names / "chord ✓ played"), not right/wrong, until checked.
+- [x] **Step 3: Check** (button or Enter): `checkRound` with `checkKey`/`checkBass`/`checkChord` (`strict` from `chord-drill:v2` settings). Mark slots right/wrong. Remember each slot's first check result. Wrong slots are cleared for the next round; right slots lock.
+- [x] **Step 4: Help me** switch (off by default): each slot is checked as soon as it is filled; sets `helped` for those slots.
+- [x] **Step 5: Reveal next / Reveal section:** reveal the first wrong-or-empty slot / all; revealed slots lock as revealed.
+- [x] **Step 6: I hear something else:** on a wrong slot (Bass and Chords), button "Use what I played" → slot counts as right, `upsertFlag` a `makeFlag(...)` (heard = note names of the played notes via the chord's spelling or plain sharps) into kv `chartFlags` (read-modify-write).
+- [x] **Step 7: Resolve → stats:** when a Chords slot becomes right, revealed or overridden, compute `slotScore` and, if non-null, `localStorage.setItem('chord-drill:v2', applyStats(localStorage.getItem('chord-drill:v2'), [{chordId: slot.chord.id, score}], Date.now()))` (wrap in try/catch).
+- [x] **Step 8: Solved panel:** when every Chords slot is locked, show the slots' symbols with `toRoman(slot.chord, key)` (skip numerals when key null), the loop family `label`, and "same loop in N other songs" from `songProgressions` across `ctx.library.songs` (match on `family.id`), each a link to `#/studio/<id>`.
+- [x] **Step 9: Footer:** `Learning` / `Can play` buttons → `updateSongStatus(ctx.store, id, new Date(), status)`; "Chart looks wrong" → `#/song/<id>/edit`.
 - [ ] **Step 10: Verify manually** on localhost with the QWERTY keys: play a wrong bass line, Check marks the wrong ones only; retry fixes them; Help me gives instant marks; Reveal works; "Use what I played" saves a flag (check kv in devtools: `await ctx.store.get('chartFlags')`); a revealed chord appears in Chord Drill's weak list; Chord Drill's settings are unchanged. `npm test`: PASS.
-- [ ] **Step 11: Commit** `feat(studio): key, bass and chord rounds with reveal, flags and progress`.
+- [x] **Step 11: Commit** `feat(studio): key, bass and chord rounds with reveal, flags and progress`.
 
 ### Task 7: Home, library and flags list
 
@@ -175,14 +175,14 @@
 **Interfaces:**
 - Consumes: kv `chartFlags`, `flagsText`, `removeFlag` (Task 4).
 
-- [ ] **Step 1: Home tile:** `{ title: 'Song Studio', desc: 'Work out real songs by ear.', href: '#/studio' }`.
-- [ ] **Step 2: Library rows:** add an "Open in Studio" link (`#/studio/<id>`) and a `flagged` badge when the song has flags.
-- [ ] **Step 3: Flagged chords section** in the library (hidden when empty): one row per flag (text as in `flagsText`, without the header) with a "Clear" button (`removeFlag`, save), and a **Copy for Claude** button that writes `flagsText(flags)` with `navigator.clipboard.writeText` and shows "Copied" (on failure, show the text in a selectable `<textarea>`).
+- [x] **Step 1: Home tile:** `{ title: 'Song Studio', desc: 'Work out real songs by ear.', href: '#/studio' }`.
+- [x] **Step 2: Library rows:** add an "Open in Studio" link (`#/studio/<id>`) and a `flagged` badge when the song has flags.
+- [x] **Step 3: Flagged chords section** in the library (hidden when empty): one row per flag (text as in `flagsText`, without the header) with a "Clear" button (`removeFlag`, save), and a **Copy for Claude** button that writes `flagsText(flags)` with `navigator.clipboard.writeText` and shows "Copied" (on failure, show the text in a selectable `<textarea>`).
 - [ ] **Step 4: Verify manually:** tile opens the picker; Open in Studio works; a flag from Task 6 shows, copies, clears. `npm test`: PASS.
-- [ ] **Step 5: Commit** `feat(library): open in Studio, flagged badge, copy flags for Claude`.
+- [x] **Step 5: Commit** `feat(library): open in Studio, flagged badge, copy flags for Claude`.
 
 ### Task 8: Hand over for the user's test
 
-- [ ] **Step 1:** `npm test` — all pass. Paste the summary line.
+- [x] **Step 1:** `npm test` — all pass. Paste the summary line.
 - [ ] **Step 2:** Push the branch (`git push -u origin song-studio`). Ask the user how they want to test on the Mac: (a) a local checkout of the branch with `npm run dev`, open `http://localhost:8000/#/studio` in Chrome (Web MIDI works on localhost), or (b) fast-forward `main` and test on the Pages site. Give a 5-item checklist: marks sections for one song; loop + 0.75×; bass round; chord round with one wrong chord; Copy for Claude.
-- [ ] **Step 3:** After the user approves: rebase onto `main` if needed, `git checkout main && git merge --ff-only song-studio && git push` (Pages updates), then move the board card to Done.
+- [x] **Step 3:** After the user approves: rebase onto `main` if needed, `git checkout main && git merge --ff-only song-studio && git push` (Pages updates), then move the board card to Done.
