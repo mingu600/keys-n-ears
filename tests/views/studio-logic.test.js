@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey,
   buildSlots, checkKey, checkBass, checkChord, checkRound,
+  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText,
 } from '../../src/views/studio-logic.js';
 
 const song = (extra = {}) => ({
@@ -90,4 +91,58 @@ test('checkRound maps right, wrong and empty', () => {
   const slots = [1, 2, 3];
   assert.deepEqual(checkRound(slots, [1, 9, undefined], (s, a) => s === a), ['right', 'wrong', 'empty']);
   assert.deepEqual(checkRound(slots, [null], () => true), ['empty', 'empty', 'empty']);
+});
+
+test('chord capture returns peak set on full release', () => {
+  const c = createChordCapture();
+  c.on(60); c.on(64); c.on(67);
+  assert.equal(c.off(67), null);
+  assert.equal(c.off(64), null);
+  assert.deepEqual(c.off(60), [60, 64, 67]);
+});
+
+test('chord capture ties go to latest; off of unheld note is null', () => {
+  const c = createChordCapture();
+  assert.equal(c.off(1), null);
+  c.on(60); c.on(64);
+  assert.equal(c.off(64), null);
+  c.on(65);
+  assert.equal(c.off(60), null);
+  assert.deepEqual(c.off(65), [60, 65]);
+});
+
+test('slotScore', () => {
+  assert.equal(slotScore({ firstCheck: 'right', overridden: true }), null);
+  assert.equal(slotScore({ firstCheck: 'right', revealed: true }), 1);
+  assert.equal(slotScore({ firstCheck: 'wrong' }), 0.7);
+  assert.equal(slotScore({ firstCheck: 'right', helped: true }), 0.7);
+  assert.equal(slotScore({ firstCheck: 'right' }), 0.2);
+});
+
+test('applyStats keeps settings and handles bad input', () => {
+  const e = [{ chordId: 'C', score: 0.2 }];
+  const a = JSON.parse(applyStats('{"settings":{"strict":true},"stats":{}}', e, 5));
+  assert.equal(a.settings.strict, true);
+  assert.equal(a.stats['chord:C'].n, 1);
+  assert.equal(JSON.parse(applyStats(null, e, 5)).stats['chord:C'].n, 1);
+  assert.equal(JSON.parse(applyStats('not json', e, 5)).stats['chord:C'].n, 1);
+});
+
+const flagArgs = () => ({
+  song: { id: 's1', title: 'Let It Be', artist: 'The Beatles', youtube: null },
+  section: 'Verse', slotIndex: 2, slot: { symbol: 'Am' }, heard: ['A', 'C', 'E', 'G'],
+});
+
+test('flags: make, upsert, remove, text', () => {
+  const f = makeFlag(flagArgs(), new Date('2026-11-29T10:00:00Z'));
+  assert.equal(f.id, 's1|Verse|2');
+  assert.equal(f.youtubeId, null);
+  assert.equal(f.at, '2026-11-29T10:00:00.000Z');
+  const g = { ...f, heard: ['A'] };
+  assert.deepEqual(upsertFlag([f], g), [g]);
+  assert.equal(upsertFlag([f], { ...f, id: 'x' }).length, 2);
+  assert.deepEqual(removeFlag([f], f.id), []);
+  assert.equal(flagsText([f]),
+    'Chart flags from Song Studio (please check these charts):\n' +
+    'Let It Be — The Beatles | Verse chord 3: chart Am, heard A C E G | youtube none | 2026-11-29');
 });

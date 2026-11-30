@@ -1,6 +1,7 @@
 // Pure logic for Song Studio: form, marks, slots and answer checking.
 import { sectionChords, validKey } from '../library/schema.js';
 import { parseNote, matches } from '../theory/chords.js';
+import { record, withHint, SKIP_SCORE } from '../core/scheduler.js';
 
 export function formOf(song) {
   if (Array.isArray(song.form) && song.form.length) {
@@ -68,4 +69,69 @@ export function checkRound(slots, answers, checkOne) {
     if (a == null) return 'empty';
     return checkOne(slot, a) ? 'right' : 'wrong';
   });
+}
+
+export function createChordCapture() {
+  const down = new Set();
+  let peak = [];
+  return {
+    on(note) {
+      down.add(note);
+      if (down.size >= peak.length) peak = [...down];
+    },
+    off(note) {
+      if (!down.has(note)) return null;
+      down.delete(note);
+      if (down.size > 0) return null;
+      const out = peak.slice().sort((a, b) => a - b);
+      peak = [];
+      return out;
+    },
+  };
+}
+
+export function slotScore({ firstCheck, revealed, overridden, helped }) {
+  if (overridden) return null;
+  if (revealed) return SKIP_SCORE;
+  if (firstCheck !== 'right') return withHint(0.5);
+  if (helped) return withHint(0.2);
+  return 0.2;
+}
+
+export function applyStats(raw, entries, now) {
+  let data = {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed;
+  } catch { /* missing or bad: start fresh */ }
+  let stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
+  for (const { chordId, score } of entries) {
+    stats = record(stats, 'chord:' + chordId, score, null, now);
+  }
+  return JSON.stringify({ ...data, stats });
+}
+
+export function makeFlag({ song, section, slotIndex, slot, heard }, at) {
+  return {
+    id: `${song.id}|${section}|${slotIndex}`,
+    songId: song.id,
+    title: song.title,
+    artist: song.artist,
+    youtubeId: song.youtube?.id ?? null,
+    section,
+    slotIndex,
+    chartSymbol: slot.symbol,
+    heard,
+    at: at.toISOString(),
+  };
+}
+
+export const upsertFlag = (flags, flag) =>
+  flags.some(f => f.id === flag.id) ? flags.map(f => (f.id === flag.id ? flag : f)) : [...flags, flag];
+export const removeFlag = (flags, id) => flags.filter(f => f.id !== id);
+
+export function flagsText(flags) {
+  const lines = flags.map(f =>
+    `${f.title} — ${f.artist} | ${f.section} chord ${f.slotIndex + 1}: chart ${f.chartSymbol}, heard ${f.heard.join(' ')} | youtube ${f.youtubeId ?? 'none'} | ${f.at.slice(0, 10)}`);
+  return ['Chart flags from Song Studio (please check these charts):', ...lines].join('\n');
 }
