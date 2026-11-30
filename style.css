@@ -237,6 +237,15 @@ details.notes { margin: 1rem 0; }
 .cal-day.today { outline: 2px solid var(--lilac-deep); outline-offset: 1px; }
 .cal-day.future { opacity: 0.45; }
 .cal-today { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--muted); }
+
+/* what got better (home) */
+.gains { max-width: 32rem; margin: 0 0 1rem; padding: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); display: grid; gap: 0.6rem; }
+.gains-head { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.gains-line { display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem; align-items: baseline; }
+.gains-label { font-family: var(--round); }
+.gains-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.gains-empty { margin: 0; font-size: 0.85rem; }
+@media (max-width: 480px) { .gains-line { grid-template-columns: 1fr; gap: 0.15rem; } }
 select.status { font: inherit; }
 
 /* ---------- song studio ---------- */

@@ -1,6 +1,9 @@
 import { recentSongIds } from '../core/practice-log.js';
 import { renderCalendar } from '../ui/calendar.js';
 import { commonSlips } from '../core/slips.js';
+import { KV_KEY as PROGRESS_KEY, normalizeLog, weeklyGains } from '../core/progress-log.js';
+import { CORE_LOOPS } from './progressions-logic.js';
+import { renderGains } from '../ui/gains.js';
 import { h, put } from './dom.js';
 
 const TILES = [
@@ -29,8 +32,9 @@ export function mount(el, params, ctx) {
     <div class="tiles">${tiles}</div>
     <h2 class="section">Recent</h2>`;
   const recent = h('div', { class: 'recent' });
+  const gains = h('div', { class: 'gains-wrap' });
   const slips = h('div', { class: 'slips' });
-  wrap.append(recent, h('h2', { class: 'section' }, 'Common slips'), slips);
+  wrap.append(recent, h('h2', { class: 'section' }, 'What got better'), gains, h('h2', { class: 'section' }, 'Common slips'), slips);
   el.appendChild(wrap);
 
   let alive = true;
@@ -47,6 +51,14 @@ export function mount(el, params, ctx) {
       rows.length
         ? h('ul', { class: 'recent-list' }, rows.map((r) => h('li', {}, `${r.song.title ?? '(untitled)'} `, h('span', { class: 'muted' }, `· ${r.info.status}`))))
         : h('p', { class: 'muted' }, 'Songs you practice will show up here.'));
+
+    let progress = null;
+    try { progress = await ctx?.store?.get(PROGRESS_KEY); } catch { /* store unavailable: show empty state */ }
+    if (!alive) return;
+    put(gains, renderGains(weeklyGains(normalizeLog(progress), new Date()), {
+      loopLabel: (id) => CORE_LOOPS.find((l) => l.id === id)?.label ?? id,
+      songTitle: (id) => { const s = songs.find((x) => x.id === id); return s ? (s.title ?? '(untitled)') : null; },
+    }));
 
     let slipLog = [];
     try { slipLog = (await ctx?.store?.get('chordSlips')) ?? []; } catch { /* store unavailable: show empty state */ }
