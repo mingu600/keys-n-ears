@@ -27,7 +27,8 @@ import { checkBass, checkChord, checkRound, createChordCapture, formOf, marksFor
 import {
   CORE_LOOPS, pickTonic, buildLoop, slotsFromChords, matchCoreLoop, sequenceEvents,
   loopKey, openLoops, loopMode, loopStatus, songPool, songKey, isSolid, roundScore,
-  openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing, MAJOR_TONICS, MINOR_TONICS,
+  openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing,
+  roundMode, loopLibrary, clearTarget, pickSingleChord, MINOR_LIKE,
 } from './progressions-logic.js';
 import { h, put } from './dom.js';
 
@@ -167,8 +168,8 @@ export function createRoundController(ctx) {
 
   function clearLast() {
     if (!state || state.ended) return;
-    const i = state.slots.map((_, k) => k).reverse().find((k) => !isLocked(k) && (state.status[k] === 'filled' || state.status[k] === 'wrong'));
-    if (i == null) return;
+    const i = clearTarget(state.status);
+    if (i < 0 || isLocked(i)) return;
     state.answers[i] = null;
     state.played[i] = null;
     setStatus(i, 'empty');
@@ -302,21 +303,12 @@ function loopsTab(root, ctx) {
   let prevTonic = null;
   let cur = null; // { loop, tonic, key, mode, chords }
   let droneTimer = null;
-  let library = new Map(); // loop id -> songs in the genre-filtered library with a section on that loop
+  let library = new Map(); // loop id -> [{ song, exact }] in the genre-filtered library (loopLibrary)
 
   function buildLibrary() {
-    const map = new Map();
     let pool = [];
     try { pool = songPool(filterByGenre(ctx.library?.songs ?? [], ctx.settings?.genres ?? [])); } catch (e) { console.warn('song pool failed', e); }
-    for (const entry of pool) {
-      let id = null;
-      try { id = matchCoreLoop(entry.slots.map((s) => s.chord), entry.key); } catch { /* unmatched */ }
-      if (!id) continue;
-      const list = map.get(id) ?? [];
-      if (!list.includes(entry.song)) list.push(entry.song);
-      map.set(id, list);
-    }
-    library = map;
+    library = loopLibrary(pool);
   }
   buildLibrary();
 
@@ -355,7 +347,8 @@ function loopsTab(root, ctx) {
     const stats = readNtp().stats;
     strip.replaceChildren(h('span', { class: 'muted' }, 'Loops:'),
       ...loopStatus(stats, { all: settings.allLoops }).map(({ id, label, status }) => h('span', {
-        class: `chip ntp-chip ${status}${cur?.loop.id === id ? ' on' : ''}`, title: `${id}: ${status}`,
+        // the current loop is marked only after the round ends: its label is the answer
+        class: `chip ntp-chip ${status}${rc.state?.ended && cur?.loop.id === id ? ' on' : ''}`, title: `${id}: ${status}`,
       }, label, h('span', { class: 'ntp-chip-status' }, status))));
   }
 
@@ -371,18 +364,18 @@ function loopsTab(root, ctx) {
     prevTonic = tonic;
     const chords = buildLoop(loop, tonic);
     const key = { tonic, mode: loop.mode };
-    const mode = loopMode(stats, loop.id);
+    const mode = roundMode(stats, loop.id, Math.random, { all: settings.allLoops });
     cur = { loop, tonic, key, mode, chords };
     keyLine.textContent = `Key: ${tonic} ${loop.mode}`;
     modeLine.textContent = MODE_LINE[mode];
     endEl.replaceChildren();
-    renderStrip();
     rc.startRound({
       slots: slotsFromChords(chords), mode, key,
       play: playFor(chords, parseNote(tonic).pc),
       onEnd: (result) => endOfRound(result),
       onNext: nextRound,
     });
+    renderStrip(); // after startRound, so rc.state is the new (not ended) round
   }
 
   function endOfRound(result) {
@@ -397,8 +390,9 @@ function loopsTab(root, ctx) {
       h('p', {}, 'Loop: ', h('b', {}, cur.loop.label)),
       songs.length ? h('div', {},
         h('p', { class: 'ntp-lib' }, 'In your library:'),
-        h('ul', { class: 'solved-songs' }, songs.map((s) => h('li', {},
-          h('a', { href: `#/studio/${encodeURIComponent(s.id)}` }, `${s.title ?? '(untitled)'} — ${s.artist ?? ''}`))))) : null,
+        h('ul', { class: 'solved-songs' }, songs.map(({ song: s, exact }) => h('li', {},
+          h('a', { href: `#/studio/${encodeURIComponent(s.id)}` }, `${s.title ?? '(untitled)'} — ${s.artist ?? ''}`),
+          exact ? null : h('span', { class: 'muted' }, ' (same chord cycle)'))))) : null,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { blurActive(); nextRound(); } }, 'Next ', h('kbd', {}, 'Enter')))));
     renderStrip();
   }
@@ -650,14 +644,13 @@ function songsTab(root, ctx) {
 }
 
 // ---------- Single chords tab ----------
-const MINOR_LIKE = new Set(['m', 'm7', 'm7b5', 'dim7', 'm9']);
 const chordKey = (q) => `earchord:${q}`;
 const MAX_WRONG_PICKS = 3;
 
 function chordsTab(root, ctx) {
   let alive = true;
   let settings = readNtp().settings;
-  let prevQuality = null;
+  let prevChord = null;
   let cur = null; // { quality, root, chord, nameIt, wrong: Set, ended, revealed }
   let rc = null; // round controller (Play it mode only)
   let playing = null; // { stop } of the Name it prompt
@@ -704,10 +697,8 @@ function chordsTab(root, ctx) {
     stopNameIt();
     const stats = readNtp().stats;
     const open = openQualities(stats, { all: settings.allLevels });
-    const quality = pickNext(open, stats, prevQuality, { keyOf: chordKey, tooSimilar: (a, b) => a === b });
-    prevQuality = quality;
-    const list = MINOR_LIKE.has(quality) ? MINOR_TONICS : MAJOR_TONICS;
-    const rootName = list[Math.floor(Math.random() * list.length)];
+    const { quality, root: rootName } = pickSingleChord(open, stats, prevChord);
+    prevChord = { quality, root: rootName };
     const chord = makeChord(rootName, quality);
     cur = { quality, root: rootName, chord, open, nameIt: settings.nameIt, wrong: new Set(), ended: false, revealed: false };
     endEl.replaceChildren();

@@ -110,7 +110,7 @@ export function parseImport(text) {
 }
 
 // Only these localStorage keys travel in a backup.
-export const LOCAL_KEYS = ['chord-drill:v2'];
+export const LOCAL_KEYS = ['chord-drill:v2', 'ntp:v1'];
 
 // Pure: pick the allowed keys out of a `local` section; values must be objects (parsed JSON).
 export function pickLocal(local) {

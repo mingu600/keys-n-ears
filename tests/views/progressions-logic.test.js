@@ -5,8 +5,10 @@ import {
   matchCoreLoop, promptVoicing, sequenceEvents,
   isSolid, openLoops, loopMode, loopKey, songKey, loopStatus, songPool, promptSlots,
   roundScore, QUALITY_LEVELS, openQualities, nameItScore, QUALITY_LABELS,
+  pickSingleChord, roundMode, loopLibrary, clearTarget,
 } from '../../src/views/progressions-logic.js';
 import { makeChord } from '../../src/theory/chords.js';
+import { toRoman } from '../../src/theory/roman.js';
 
 const loop = (id) => CORE_LOOPS.find((l) => l.id === id);
 const syms = (id, tonic) => buildLoop(loop(id), tonic).map((c) => c.symbol);
@@ -19,7 +21,7 @@ test('CORE_LOOPS ids and modes', () => {
   assert.deepEqual(CORE_LOOPS.map((l) => l.mode),
     ['major', 'major', 'major', 'major', 'major', 'major', 'minor', 'minor']);
   assert.deepEqual(CORE_LOOPS.map((l) => l.label),
-    ['I–V–vi–IV', 'vi–IV–I–V', 'I–vi–IV–V', 'I–IV–V', 'ii–V–I', 'I–vi–ii–V', 'i–♭VII–♭VI–♭VII', 'i–♭VI–♭III–♭VII']);
+    ['I–V–vi–IV', 'vi–IV–I–V', 'I–vi–IV–V', 'I–IV–V', 'ii–V–I', 'I–vi–ii–V', 'i–VII–VI–VII', 'i–VI–III–VII']);
 });
 
 test('buildLoop spells from the tonic', () => {
@@ -152,4 +154,75 @@ test('nameItScore', () => {
   assert.ok(Math.abs(nameItScore(1, false) - 1 / 3) < 1e-9);
   assert.equal(nameItScore(5, false), 1);
   assert.equal(nameItScore(0, true), 1);
+});
+
+test('minor loop labels match toRoman in the loop key', () => {
+  for (const id of ['aeolian-vamp', 'minor-climb']) {
+    const l = loop(id);
+    const key = { tonic: 'A', mode: 'minor' };
+    assert.equal(buildLoop(l, 'A').map((c) => toRoman(c, key)).join('–'), l.label);
+  }
+});
+
+test('pickSingleChord: level 1 repeats a quality but never the identical chord', () => {
+  let prev = null;
+  const trans = new Set();
+  for (let i = 0; i < 200; i++) {
+    const next = pickSingleChord(['maj', 'm'], {}, prev);
+    assert.ok(['maj', 'm'].includes(next.quality));
+    if (prev) {
+      trans.add(`${prev.quality}>${next.quality}`);
+      assert.ok(!(prev.quality === next.quality && prev.root === next.root), 'identical chord twice');
+    }
+    prev = next;
+  }
+  assert.ok(trans.has('maj>maj') && trans.has('m>m'), [...trans].join(','));
+  const minor = pickSingleChord(['m'], {}, null);
+  assert.ok(MINOR_TONICS.includes(minor.root));
+  const major = pickSingleChord(['maj'], {}, null);
+  assert.ok(MAJOR_TONICS.includes(major.root));
+  // rand always 0 would pick the previous root again: it must re-pick another
+  const r0 = pickSingleChord(['maj'], {}, { quality: 'maj', root: 'C' }, () => 0);
+  assert.notEqual(r0.root, 'C');
+});
+
+test('roundMode mixes bass rounds into chords loops while any open loop is in bass mode', () => {
+  const st = bassOf('axis'); // axis in chords mode; axis-minor, fifties still bass
+  assert.equal(roundMode(st, 'axis', () => 0.29), 'bass');
+  assert.equal(roundMode(st, 'axis', () => 0.3), 'chords');
+  assert.equal(roundMode(st, 'axis-minor', () => 0), 'bass');
+  let bass = 0;
+  for (let i = 0; i < 1000; i++) if (roundMode(st, 'axis') === 'bass') bass++;
+  assert.ok(bass > 200 && bass < 400, String(bass));
+  // pacing always leaves a bass loop open until every loop is past bass: then no mixing
+  const four = bassOf('axis', 'axis-minor', 'fifties', 'three-chord');
+  assert.equal(roundMode(four, 'axis', () => 0), 'bass'); // two-five-one is now open in bass mode
+  const every = bassOf(...CORE_LOOPS.map((l) => l.id));
+  assert.equal(roundMode(every, 'axis', () => 0), 'chords');
+  assert.equal(roundMode(every, 'axis', () => 0, { all: true }), 'chords');
+  // with All loops on, loops locked by pacing count as open
+  const three = bassOf('axis', 'axis-minor', 'fifties');
+  const allButOne = bassOf(...CORE_LOOPS.slice(0, 7).map((l) => l.id));
+  assert.equal(roundMode(allButOne, 'axis', () => 0), 'bass');
+  assert.equal(roundMode(three, 'axis', () => 0, { all: true }), 'bass');
+});
+
+test('loopLibrary lists exact matches first, then same chord cycle, deduped', () => {
+  const exact = mkSong([['C'], ['G'], ['Am'], ['F']], { id: 'exact' });
+  const rot = mkSong([['F'], ['C'], ['G'], ['Am']], { id: 'rot' });
+  const both = { ...mkSong([['F'], ['C'], ['G'], ['Am']], { id: 'both' }),
+    sections: [{ name: 'A', bars: [['F'], ['C'], ['G'], ['Am']] }, { name: 'B', bars: [['C'], ['G'], ['Am'], ['F']] }] };
+  const lib = loopLibrary(songPool([rot, exact, both]));
+  const axis = lib.get('axis');
+  assert.deepEqual(axis.map((e) => [e.song.id, e.exact]), [['exact', true], ['both', true], ['rot', false]]);
+  // minor-climb shares the cycle: every one shows there as same chord cycle
+  assert.deepEqual(lib.get('minor-climb').map((e) => e.exact), [false, false, false]);
+  assert.equal(lib.get('three-chord'), undefined);
+});
+
+test('clearTarget prefers the last filled slot over wrong ones', () => {
+  assert.equal(clearTarget(['wrong', 'filled', 'wrong', 'empty']), 1);
+  assert.equal(clearTarget(['filled', 'wrong', 'right']), 0);
+  assert.equal(clearTarget(['wrong', 'right', 'wrong']), 2);
+  assert.equal(clearTarget(['right', 'empty', 'revealed']), -1);
 });

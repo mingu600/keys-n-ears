@@ -78,8 +78,8 @@ Fixed list, in introduction order. Each chord is a degree (semitones above the t
 | 4 | `three-chord` | I–IV–V | major | 0 maj, 5 maj, 7 maj |
 | 5 | `two-five-one` | ii–V–I | major | 2 m7, 7 7, 0 maj7 |
 | 6 | `turnaround` | I–vi–ii–V | major | 0 maj, 9 m, 2 m, 7 maj |
-| 7 | `aeolian-vamp` | i–♭VII–♭VI–♭VII | minor | 0 m, 10 maj, 8 maj, 10 maj |
-| 8 | `minor-climb` | i–♭VI–♭III–♭VII | minor | 0 m, 8 maj, 3 maj, 10 maj |
+| 7 | `aeolian-vamp` | i–VII–VI–VII | minor | 0 m, 10 maj, 8 maj, 10 maj |
+| 8 | `minor-climb` | i–VI–III–VII | minor | 0 m, 8 maj, 3 maj, 10 maj |
 
 - `buildLoop(loop, tonic) -> chord[]`: real chord objects via `makeChord(rootName, quality)`. Root names are spelled from the tonic (`spellInterval`), so E♭ major gives E♭, B♭, Cm, A♭, not D♯. Displayed labels use the key's own numerals (minor loops in minor-mode numerals, per the parent spec's convention).
 - **Same cycle, different home (Claude's call):** `axis`, `axis-minor` and `minor-climb` are rotations of one chord cycle (the existing `loopFamily` gives them the same id). They stay separate loops on purpose: each starts from a different home note, so the bass degrees heard are different (1-5-6-4, 6-4-1-5, and 1-♭6-♭3-♭7 in minor), and songs use all three. Hearing the same cycle from different homes is part of the skill.

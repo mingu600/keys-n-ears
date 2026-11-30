@@ -1,8 +1,8 @@
 // Name That Progression: loop catalogue, spelling, matching and playback voicing. Pure functions.
 import { makeChord, spellInterval, parseNote } from '../theory/chords.js';
-import { triadClass, loopOf } from '../theory/roman.js';
+import { triadClass, loopOf, loopFamily } from '../theory/roman.js';
 import { buildSlots, sectionKey } from './studio-logic.js';
-import { withHint, SKIP_SCORE } from '../core/scheduler.js';
+import { withHint, SKIP_SCORE, pickNext } from '../core/scheduler.js';
 
 export const CORE_LOOPS = [
   { id: 'axis', label: 'I–V–vi–IV', mode: 'major', chords: [[0, 'maj'], [7, 'maj'], [9, 'm'], [5, 'maj']] },
@@ -11,8 +11,8 @@ export const CORE_LOOPS = [
   { id: 'three-chord', label: 'I–IV–V', mode: 'major', chords: [[0, 'maj'], [5, 'maj'], [7, 'maj']] },
   { id: 'two-five-one', label: 'ii–V–I', mode: 'major', chords: [[2, 'm7'], [7, '7'], [0, 'maj7']] },
   { id: 'turnaround', label: 'I–vi–ii–V', mode: 'major', chords: [[0, 'maj'], [9, 'm'], [2, 'm'], [7, 'maj']] },
-  { id: 'aeolian-vamp', label: 'i–♭VII–♭VI–♭VII', mode: 'minor', chords: [[0, 'm'], [10, 'maj'], [8, 'maj'], [10, 'maj']] },
-  { id: 'minor-climb', label: 'i–♭VI–♭III–♭VII', mode: 'minor', chords: [[0, 'm'], [8, 'maj'], [3, 'maj'], [10, 'maj']] },
+  { id: 'aeolian-vamp', label: 'i–VII–VI–VII', mode: 'minor', chords: [[0, 'm'], [10, 'maj'], [8, 'maj'], [10, 'maj']] },
+  { id: 'minor-climb', label: 'i–VI–III–VII', mode: 'minor', chords: [[0, 'm'], [8, 'maj'], [3, 'maj'], [10, 'maj']] },
 ];
 
 export const MAJOR_TONICS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -87,6 +87,41 @@ export function openLoops(stats, { all = false } = {}) {
 
 export const loopMode = (stats, id) => (isSolid(stats, loopKey(id, 'bass')) ? 'chords' : 'bass');
 
+// The mode a round is actually asked in. While any open loop is still in bass mode, a loop already in chords mode
+// is asked in bass mode 30% of the time, so the mode alone does not give away which loop is playing.
+export const BASS_MIX = 0.3;
+export function roundMode(stats, id, rand = Math.random, { all = false } = {}) {
+  const mode = loopMode(stats, id);
+  if (mode !== 'chords') return mode;
+  const anyBass = openLoops(stats, { all }).some((l) => loopMode(stats, l.id) === 'bass');
+  return anyBass && rand() < BASS_MIX ? 'bass' : 'chords';
+}
+
+// Songs in a song pool per core loop: exact matchCoreLoop sections first ({ exact: true }), then sections on the
+// same chord cycle (loopFamily id equal to the core loop's, { exact: false }). One entry per song per loop.
+export function loopLibrary(pool) {
+  const families = CORE_LOOPS.map((l) => ({ id: l.id, fam: loopFamily(buildLoop(l, 'C'), { tonic: 'C', mode: l.mode })?.id }));
+  const exact = new Map(), family = new Map();
+  for (const entry of pool) {
+    const chords = entry.slots.map((s) => s.chord);
+    let id = null, fam = null;
+    try { id = matchCoreLoop(chords, entry.key); } catch { /* unmatched */ }
+    try { fam = loopFamily(loopOf(chords), entry.key)?.id ?? null; } catch { /* no family */ }
+    if (id) exact.set(id, [...(exact.get(id) ?? []), entry.song]);
+    for (const f of families) {
+      if (fam && f.fam === fam && f.id !== id) family.set(f.id, [...(family.get(f.id) ?? []), entry.song]);
+    }
+  }
+  const out = new Map();
+  for (const { id } of CORE_LOOPS) {
+    const list = [];
+    for (const song of exact.get(id) ?? []) if (!list.some((e) => e.song === song)) list.push({ song, exact: true });
+    for (const song of family.get(id) ?? []) if (!list.some((e) => e.song === song)) list.push({ song, exact: false });
+    if (list.length) out.set(id, list);
+  }
+  return out;
+}
+
 export function loopStatus(stats, { all = false } = {}) {
   const open = new Set(openLoops(stats, { all }).map((l) => l.id));
   return CORE_LOOPS.map(({ id, label }) => {
@@ -143,6 +178,23 @@ export function openQualities(stats, { all = false } = {}) {
     open.push(...QUALITY_LEVELS[k]);
   }
   return open;
+}
+
+export const MINOR_LIKE = new Set(['m', 'm7', 'm7b5', 'dim7', 'm9']);
+
+// Next single chord: quality by weakness (repeats allowed), root uniform; never the identical chord twice in a row.
+export function pickSingleChord(open, stats, prev, rand = Math.random) {
+  const quality = pickNext(open, stats, prev?.quality, { keyOf: (q) => `earchord:${q}` }, rand);
+  const all = MINOR_LIKE.has(quality) ? MINOR_TONICS : MAJOR_TONICS;
+  const list = prev && prev.quality === quality ? all.filter((r) => r !== prev.root) : all;
+  const root = list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
+  return { quality, root };
+}
+
+// Backspace target: the last 'filled' slot, else the last 'wrong' one, else -1.
+export function clearTarget(status) {
+  const last = (s) => status.lastIndexOf(s);
+  return last('filled') >= 0 ? last('filled') : last('wrong');
 }
 
 export const nameItScore = (wrongPicks, revealed) => (revealed ? 1 : Math.min(wrongPicks / 3, 1));

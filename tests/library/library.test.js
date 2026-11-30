@@ -119,5 +119,6 @@ test('backup carries the local section and still accepts older backups', () => {
   assert.deepEqual(pickLocal(r.data.local), { 'chord-drill:v2': { stats: { C: [1] } } });
   assert.equal(parseImport(JSON.stringify(buildExport({ songs: [], kv: {} }))).ok, true);
   assert.deepEqual(pickLocal(undefined), {});
+  assert.deepEqual(pickLocal({ 'ntp:v1': { stats: {} }, x: {} }), { 'ntp:v1': { stats: {} } });
   assert.equal(parseImport(JSON.stringify({ ...e, local: [] })).ok, false);
 });
