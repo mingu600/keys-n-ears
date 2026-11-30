@@ -28,6 +28,10 @@ const blurActive = () => document.activeElement?.blur?.();
 const searchUrl = (song) =>
   `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist ?? ''} ${song.title ?? ''}`.trim())}`;
 
+// TheoryTab's own search (a plain link, opened in the user's browser): an answer key after working a section out.
+const theoryTabUrl = (song) =>
+  `https://www.hooktheory.com/theorytab/search?q=${encodeURIComponent(`${song.title ?? ''} ${song.artist ?? ''}`.trim())}`;
+
 async function readKv(store, key, fallback) {
   try { return (await store.get(key)) ?? fallback; } catch { return fallback; }
 }
@@ -178,6 +182,7 @@ function songPage(root, id, ctx) {
     h('span', { class: 'muted' }, 'This song:'),
     h('button', { type: 'button', onclick: () => setStatus('learning', 'learning') }, 'Learning'),
     h('button', { type: 'button', onclick: () => setStatus('can play', 'can play') }, 'Can play'),
+    h('a', { href: theoryTabUrl(song), target: '_blank', rel: 'noopener' }, 'Check on TheoryTab'),
     h('a', { href: `#/song/${encodeURIComponent(song.id)}/edit` }, 'Chart looks wrong'),
     footMsg);
 
