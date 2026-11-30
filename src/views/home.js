@@ -1,4 +1,5 @@
-import { minutesOn, recentSongIds } from '../core/practice-log.js';
+import { recentSongIds } from '../core/practice-log.js';
+import { renderCalendar } from '../ui/calendar.js';
 import { h, put } from './dom.js';
 
 const TILES = [
@@ -39,9 +40,8 @@ export function mount(el, params, ctx) {
     const rows = recentSongIds(status, 3)
       .map((id) => ({ song: songs.find((s) => s.id === id), info: status[id] }))
       .filter((r) => r.song);
-    const mins = minutesOn(ctx?.practiceLog ?? {}, new Date());
     put(recent,
-      h('p', {}, `Today: ${mins} min practiced`),
+      renderCalendar(ctx?.practiceLog ?? {}, new Date()),
       rows.length
         ? h('ul', { class: 'recent-list' }, rows.map((r) => h('li', {}, `${r.song.title ?? '(untitled)'} `, h('span', { class: 'muted' }, `· ${r.info.status}`))))
         : h('p', { class: 'muted' }, 'Songs you practice will show up here.'));
