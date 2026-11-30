@@ -2,6 +2,7 @@
 // then a loop of one learning song's progression. Tested in tests/views/warmup-logic.test.js.
 import { weakest } from '../core/scheduler.js';
 import { parseChordSymbol } from '../theory/parse.js';
+import { buildPool, inversionTarget, INVERSION_NAMES } from '../theory/chords.js';
 import { progressionPrompt } from './drill-logic.js';
 
 export const WARMUP_MS = 180000;
@@ -10,12 +11,27 @@ export const WEAK_COUNT = 8;
 
 const PREFIX = 'chord:';
 
+// Chord ids are plain symbols ("C", "F/G") or Inversions-mode targets ("C/E (1st inv)").
+const INV_RE = /^(.+) \((.+)\)$/;
+function resolveChord(id) {
+  const m = INV_RE.exec(id);
+  if (!m) return parseChordSymbol(id);
+  const inv = INVERSION_NAMES.indexOf(m[2]);
+  const base = parseChordSymbol(m[1]);
+  if (inv < 0 || !base) return null;
+  try {
+    return inversionTarget(base.root, base.quality, inv);
+  } catch {
+    return null; // e.g. a 3rd inversion of a triad
+  }
+}
+
 // The `count` slowest chords you've played, topped up with chords you haven't tried yet.
 export function weakPool(stats, fallbackPool, { count = WEAK_COUNT, rand = Math.random } = {}) {
   const chosen = new Map();
   for (const { key } of weakest(stats, { prefix: PREFIX, count: Infinity })) {
     if (chosen.size >= count) break;
-    const chord = parseChordSymbol(key.slice(PREFIX.length));
+    const chord = resolveChord(key.slice(PREFIX.length));
     if (chord && !chosen.has(chord.id)) chosen.set(chord.id, chord);
   }
   const unseen = fallbackPool.filter((c) => !stats[PREFIX + c.id] && !chosen.has(c.id));
@@ -78,4 +94,18 @@ export function clock(remainingMs) {
 const MAX_STEP_MS = 1000;
 export function advanceElapsed(elapsedMs, dtMs, active) {
   return active ? elapsedMs + Math.min(Math.max(dtMs, 0), MAX_STEP_MS) : elapsedMs;
+}
+
+// Chords to top up the weak pool from: the saved families, or triads if those give nothing
+// (empty or unknown families in old/corrupt storage).
+export function warmupFallback(settings) {
+  const pool = buildPool({ families: Array.isArray(settings.families) ? settings.families : [], slash: !!settings.slash });
+  return pool.length ? pool : buildPool({ families: ['triads'], slash: false });
+}
+
+// The muted line under the clock. A failed status load says nothing rather than blaming the user.
+export function warmupNote({ ending, songLoaded, songFailed, hasSong }) {
+  if (ending) return 'Time! Finish this chord to wrap up (Enter skips).';
+  if (songLoaded && !songFailed && !hasSong) return 'Mark a song Learning to add a progression.';
+  return '';
 }

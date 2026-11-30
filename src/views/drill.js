@@ -7,7 +7,7 @@ import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, logsDrillTime } from './drill-logic.js';
 import { makeSlip, appendSlip, activeSlips, watchText, bumpRun, updateRun, RUNS_KEY, FIX_AFTER } from '../core/slips.js';
 import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
-import { weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, advanceElapsed, WARMUP_MS } from './warmup-logic.js';
+import { weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, advanceElapsed, warmupFallback, warmupNote, WARMUP_MS } from './warmup-logic.js';
 import { h, put } from './dom.js';
 
 const STORE_KEY = 'chord-drill:v2';
@@ -95,7 +95,7 @@ export function mount(el, params, ctx) {
   let warmTick = null;
   if (warmup) {
     state.settings = { ...savedSettings, mode: 'single', source: 'all' };
-    const pool = weakPool(state.stats, buildPool(state.settings));
+    const pool = weakPool(state.stats, warmupFallback(state.settings));
     state.warm = {
       elapsed: 0, // ms counted only while the app is visible and focused
       lastTick: 0,
@@ -103,6 +103,7 @@ export function mount(el, params, ctx) {
       start: emaSnapshot(state.stats, pool), // for "faster today"
       song: null, // { song, chords } from pickWarmupSong, once songStatus loads
       songLoaded: false,
+      songFailed: false, // status load failed: don't tell the user to mark a song
       marked: false,
       phase: 'weak',
       ending: false, // time is up: finish the current chord, then show the end card
@@ -311,6 +312,7 @@ export function mount(el, params, ctx) {
       state.warm.song = pickWarmupSong(filterByGenre(ctx.library?.songs ?? [], ctx.settings.genres), map);
     } catch (e) {
       console.error('song status not loaded', e);
+      state.warm.songFailed = true;
     }
     if (disposed) return;
     state.warm.songLoaded = true;
@@ -344,9 +346,7 @@ export function mount(el, params, ctx) {
     if (w.done) return; // the end card replaced the stage
     $('warm-part').textContent = w.phase === 'song' && w.song ? w.song.song.title : 'Weak chords';
     $('warm-clock').textContent = clock(WARMUP_MS - w.elapsed);
-    $('warm-note').textContent = w.ending
-      ? 'Time! Finish this chord to wrap up (Enter skips).'
-      : w.songLoaded && !w.song ? 'Mark a song Learning to add a progression.' : '';
+    $('warm-note').textContent = warmupNote({ ending: w.ending, songLoaded: w.songLoaded, songFailed: w.songFailed, hasSong: !!w.song });
   }
 
   function showWarmupEnd() {

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPool } from '../../src/theory/chords.js';
+import { buildPool, inversionTarget } from '../../src/theory/chords.js';
 import { progressionPrompt } from '../../src/views/drill-logic.js';
 import {
   WARMUP_MS, SONG_AT_MS, WEAK_COUNT,
   weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, advanceElapsed,
+  warmupFallback, warmupNote,
 } from '../../src/views/warmup-logic.js';
 
 const triads = () => buildPool({ families: ['triads'], slash: false });
@@ -125,4 +126,30 @@ test('advanceElapsed counts only active time and caps one step at a second (slee
   assert.equal(advanceElapsed(5000, 250, false), 5000);
   assert.equal(advanceElapsed(5000, 10 * 60 * 1000, true), 6000);
   assert.equal(advanceElapsed(5000, -40, true), 5000);
+});
+
+test('weakPool resolves chords practiced as inversions', () => {
+  const stats = { 'chord:C/E (1st inv)': st(0.9), 'chord:Am (root pos.)': st(0.8), 'chord:Cmaj7/B (3rd inv)': st(0.7) };
+  const pool = weakPool(stats, [], {});
+  assert.deepEqual(pool.map((c) => c.id), ['C/E (1st inv)', 'Am (root pos.)', 'Cmaj7/B (3rd inv)']);
+  const want = inversionTarget('C', 'maj', 1);
+  assert.equal(pool[0].bassName, want.bassName);
+  assert.equal(pool[0].inversion, 1);
+  assert.equal(pool[2].bassName, 'B');
+});
+
+test('warmupFallback falls back to triads when saved families are empty or unknown', () => {
+  const base = { slash: false };
+  assert.ok(warmupFallback({ ...base, families: [] }).length > 0);
+  assert.ok(warmupFallback({ ...base, families: ['bogus'] }).length > 0);
+  assert.ok(warmupFallback({ ...base }).length > 0);
+  assert.equal(warmupFallback({ ...base, families: ['triads'] }).length, 24);
+});
+
+test('warmupNote: finishing hint, no-song hint, and silence when the load failed', () => {
+  assert.equal(warmupNote({ ending: true, songLoaded: true, songFailed: false, hasSong: true }), 'Time! Finish this chord to wrap up (Enter skips).');
+  assert.equal(warmupNote({ ending: false, songLoaded: true, songFailed: false, hasSong: false }), 'Mark a song Learning to add a progression.');
+  assert.equal(warmupNote({ ending: false, songLoaded: true, songFailed: true, hasSong: false }), '');
+  assert.equal(warmupNote({ ending: false, songLoaded: false, songFailed: false, hasSong: false }), '');
+  assert.equal(warmupNote({ ending: false, songLoaded: true, songFailed: false, hasSong: true }), '');
 });
