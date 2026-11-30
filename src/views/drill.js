@@ -346,6 +346,7 @@ export function mount(el, params, ctx) {
     state.slipped = true;
     state.slipLog = [...state.slipLog, slip].slice(-500);
     state.runs = bumpRun(state.runs, slip.quality, false);
+    if (state.settings.mode === 'fix' && state.slipsLoaded) rebuildPool(); // a new slip can make a quality active again
     if (!ctx.store) return;
     slipWrite = slipWrite
       .then(() => appendSlip(ctx.store, slip))
@@ -415,16 +416,21 @@ export function mount(el, params, ctx) {
   async function loadSlips() {
     try {
       if (ctx.store) {
-        const [log, runs] = await Promise.all([ctx.store.get('chordSlips'), ctx.store.get(RUNS_KEY)]);
+        const log = await ctx.store.get('chordSlips');
         state.slipLog = [...(Array.isArray(log) ? log : []), ...state.slipLog].slice(-500);
-        if (runs && typeof runs === 'object' && !Array.isArray(runs)) state.runs = { ...runs, ...state.runs };
+        await slipWrite; // runs written before the load finished are already in the store: it is the source of truth
+        const runs = await ctx.store.get(RUNS_KEY);
+        if (runs && typeof runs === 'object' && !Array.isArray(runs)) state.runs = runs;
       }
     } catch (e) {
       console.error('chord slips not loaded', e);
     }
     if (disposed) return;
     state.slipsLoaded = true;
-    if (state.settings.mode === 'fix') applySettings();
+    if (state.settings.mode === 'fix') {
+      clearTimeout(advanceTimer); // a solve during the load would otherwise advance twice
+      applySettings();
+    }
   }
 
   return () => {
