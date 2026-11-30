@@ -7,6 +7,7 @@ import { renderGains } from '../ui/gains.js';
 import { h, put } from './dom.js';
 
 const TILES = [
+  { title: 'Warm-up', desc: "3 minutes on your weakest chords and a song you're learning.", href: '#/drill/warmup' },
   { title: 'Song Studio', desc: 'Work out real songs by ear.', href: '#/studio' },
   { title: 'Name That Progression', desc: 'Hear a progression, play it back.', href: '#/progressions' },
   { title: 'Melody Echo', desc: 'Listen, then play the melody back.' },

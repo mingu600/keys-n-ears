@@ -44,6 +44,7 @@ if (location.hostname === 'localhost') window.ctx = ctx;
 const routes = [
   ['/', () => import('./views/home.js')],
   ['/drill', () => import('./views/drill.js')],
+  ['/drill/:mode', () => import('./views/drill.js')],
   ['/library', () => import('./views/library.js')],
   ['/song/new', () => import('./views/song-editor.js')],
   ['/song/:id/edit', () => import('./views/song-editor.js')],
