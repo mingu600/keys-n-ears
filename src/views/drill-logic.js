@@ -2,6 +2,7 @@
 import { createChordCapture } from './studio-logic.js';
 import { sectionChords } from '../library/schema.js';
 import { upperVoiceMove } from '../theory/voicing.js';
+import { inversionTarget, isInvertible, QUALITIES } from '../theory/chords.js';
 
 // Unique chords (by id) across every section of the songs; unparseable symbols are skipped.
 export function poolFromSongs(songs) {
@@ -55,4 +56,17 @@ export function createSlipCapture() {
       return attempt ? out : null;
     },
   };
+}
+
+// Every inversion of each invertible root+quality found in the songs.
+export function inversionPoolFromSongs(songs) {
+  const seen = new Set();
+  const out = [];
+  for (const c of poolFromSongs(songs)) {
+    const key = c.root + '|' + c.quality;
+    if (!isInvertible(c.quality) || seen.has(key)) continue;
+    seen.add(key);
+    for (let inv = 0; inv < QUALITIES[c.quality].tones.length; inv++) out.push(inversionTarget(c.root, c.quality, inv));
+  }
+  return out;
 }
