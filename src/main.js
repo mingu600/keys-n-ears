@@ -49,6 +49,8 @@ const routes = [
   ['/song/:id/edit', () => import('./views/song-editor.js')],
   ['/studio', () => import('./views/studio.js')],
   ['/studio/:id', () => import('./views/studio.js')],
+  ['/progressions', () => import('./views/progressions.js')],
+  ['/progressions/:tab', () => import('./views/progressions.js')],
 ];
 const router = createRouter(routes, $('view'), ctx);
 

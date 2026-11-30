@@ -280,6 +280,19 @@ select.status { font: inherit; }
 .solved-chord { display: inline-flex; flex-direction: column; align-items: center; padding: 0.2rem 0.6rem; border: 1px solid var(--border); border-radius: 12px; }
 .solved-chord b { font: 500 1.05rem var(--round); }
 .solved-songs { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+/* ---------- name that progression ---------- */
+.ntp-head { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.5rem; }
+.ntp-head h2 { margin: 0; }
+.ntp-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.ntp-key { font: 500 1.2rem var(--round); margin-right: 0.5rem; }
+.ntp-mode { margin: 0.1rem 0 0.25rem; }
+.ntp-lib { margin: 0.5rem 0 0; }
+.ntp-strip { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+.ntp-chip { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font-size: 0.85rem; }
+.ntp-chip-status { font-size: 0.7rem; color: var(--muted); }
+.ntp-chip.locked { opacity: 0.55; border-style: dashed; }
+.ntp-chip.chords { border-color: var(--lilac-deep); }
+.ntp-chip.solid { border-color: var(--accent); background: var(--accent-soft); }
 .studio-foot { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 
 /* ---------- cozy layer: sky, clouds, floating notes, piano mark ---------- */
