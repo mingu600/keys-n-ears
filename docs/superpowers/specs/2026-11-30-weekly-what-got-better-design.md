@@ -36,8 +36,8 @@ Each line has its own empty-state hint (like Common slips), e.g. "Drill a chord 
 One kv key, `progressLog`, written read-modify-write (like `songStatus`):
 
 - `drill`: `{ 'YYYY-MM-DD': { chordId: { sumMs, count } } }`, local-day keys.
-- `events`: `[{ type: 'loop-learned', id, at }, { type: 'section-finished', songId, section, at }]`.
-- Entries older than ~8 weeks are pruned on write.
+- `loops`: `{ loopId: iso }` and `sections`: `{ 'songId|section': iso }`, first-time dates, never pruned (keeps "first time only" true; both stay tiny).
+- Drill days older than 56 days are pruned on write.
 
 Pure logic (record, prune, compare windows) goes in a new core module with node tests, matching `practice-log.js`.
 
