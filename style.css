@@ -316,3 +316,6 @@ select.status { font: inherit; }
 @media (prefers-reduced-motion: reduce) { .sky .cloud { animation: none; } .sky .note { display: none; } .tile { transition: none; } }
 @media (max-width: 700px) { header { position: static; } }
 .flag-text { white-space: pre-wrap; font-size: 0.9rem; }
+.ntp-qualities { margin-bottom: 0.5rem; }
+.ntp-quality.wrong { border-color: color-mix(in srgb, var(--error) 55%, var(--border)); background: color-mix(in srgb, var(--error) 9%, var(--panel)); text-decoration: line-through; }
+.ntp-quality.right { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; opacity: 1; }

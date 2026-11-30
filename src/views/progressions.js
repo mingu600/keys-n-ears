@@ -21,12 +21,13 @@ import { isTextEntryTarget } from '../core/midi.js';
 import { createYouTube } from '../core/youtube.js';
 import { record, pickNext } from '../core/scheduler.js';
 import { filterByGenre } from '../library/library.js';
-import { parseNote } from '../theory/chords.js';
+import { parseNote, makeChord } from '../theory/chords.js';
 import { toRoman } from '../theory/roman.js';
 import { checkBass, checkChord, checkRound, createChordCapture, formOf, marksFor, loopRange } from './studio-logic.js';
 import {
   CORE_LOOPS, pickTonic, buildLoop, slotsFromChords, matchCoreLoop, sequenceEvents,
   loopKey, openLoops, loopMode, loopStatus, songPool, songKey, isSolid, roundScore,
+  openQualities, QUALITY_LEVELS, QUALITY_LABELS, nameItScore, promptVoicing, MAJOR_TONICS, MINOR_TONICS,
 } from './progressions-logic.js';
 import { h, put } from './dom.js';
 
@@ -290,8 +291,7 @@ export function mount(el, params, ctx) {
   // Tabs are routes: switching remounts this view, so the cleanup below stops playback.
   if (tab === 'loops') return loopsTab(body, ctx);
   if (tab === 'songs') return songsTab(body, ctx);
-  body.append(h('p', { class: 'muted' }, 'Single chords: coming next.'));
-  return () => {};
+  return chordsTab(body, ctx);
 }
 
 // ---------- Loops tab ----------
@@ -646,5 +646,160 @@ function songsTab(root, ctx) {
     destroyClip();
     stopDrone();
     window.removeEventListener('hub:genres', onGenres);
+  };
+}
+
+// ---------- Single chords tab ----------
+const MINOR_LIKE = new Set(['m', 'm7', 'm7b5', 'dim7', 'm9']);
+const chordKey = (q) => `earchord:${q}`;
+const MAX_WRONG_PICKS = 3;
+
+function chordsTab(root, ctx) {
+  let alive = true;
+  let settings = readNtp().settings;
+  let prevQuality = null;
+  let cur = null; // { quality, root, chord, nameIt, wrong: Set, ended, revealed }
+  let rc = null; // round controller (Play it mode only)
+  let playing = null; // { stop } of the Name it prompt
+
+  const rootLine = h('span', { class: 'ntp-key' });
+  const settingsRow = h('div', { class: 'row' });
+  const levelLine = h('p', { class: 'muted ntp-mode' });
+  const roundBox = h('div');
+  const endEl = h('div');
+  put(root, h('div', { class: 'row' }, rootLine, settingsRow), levelLine, roundBox, endEl);
+
+  const playChord = (chord) => {
+    const notes = promptVoicing(chord);
+    return ctx.sound.playSequence([
+      { time: 0, notes, duration: 1.5 },
+      { time: 1.6, notes, duration: 1.5 },
+    ]);
+  };
+
+  function stopNameIt() {
+    try { playing?.stop(); } catch (e) { console.warn(e); }
+    playing = null;
+  }
+  function replayNameIt() {
+    if (!cur) return;
+    stopNameIt();
+    playing = playChord(cur.chord);
+  }
+
+  function renderLevel() {
+    const open = openQualities(readNtp().stats, { all: settings.allLevels });
+    const n = QUALITY_LEVELS.filter((lvl) => open.includes(lvl[0])).length;
+    levelLine.textContent = `Level ${n} of ${QUALITY_LEVELS.length}`;
+  }
+
+  function renderSettings() {
+    settingsRow.replaceChildren(
+      toggle('Name it', settings.nameIt, (v) => { settings = saveSetting('nameIt', v); nextRound(); }),
+      toggle('All levels', settings.allLevels, (v) => { settings = saveSetting('allLevels', v); renderLevel(); }));
+  }
+
+  function nextRound() {
+    if (!alive) return;
+    stopNameIt();
+    const stats = readNtp().stats;
+    const open = openQualities(stats, { all: settings.allLevels });
+    const quality = pickNext(open, stats, prevQuality, { keyOf: chordKey, tooSimilar: (a, b) => a === b });
+    prevQuality = quality;
+    const list = MINOR_LIKE.has(quality) ? MINOR_TONICS : MAJOR_TONICS;
+    const rootName = list[Math.floor(Math.random() * list.length)];
+    const chord = makeChord(rootName, quality);
+    cur = { quality, root: rootName, chord, open, nameIt: settings.nameIt, wrong: new Set(), ended: false, revealed: false };
+    endEl.replaceChildren();
+    renderLevel();
+    if (cur.nameIt) {
+      rc?.destroy();
+      rc = null;
+      rootLine.textContent = 'Name the chord quality';
+      renderNameIt();
+      replayNameIt();
+      return;
+    }
+    rootLine.textContent = `Root: ${rootName}`;
+    if (!rc) { rc = createRoundController(ctx); roundBox.replaceChildren(rc.el); }
+    rc.startRound({
+      slots: slotsFromChords([chord]), mode: 'chords', key: { tonic: rootName, mode: MINOR_LIKE.has(quality) ? 'minor' : 'major' },
+      play: () => playChord(chord),
+      onEnd: (result) => endOfRound(result.score, result.revealed),
+      onNext: nextRound,
+    });
+  }
+
+  // ---------- Name it ----------
+  function pick(q) {
+    if (!cur || cur.ended || cur.wrong.has(q)) return;
+    if (q === cur.quality) { finishNameIt(false); return; }
+    cur.wrong.add(q);
+    if (cur.wrong.size >= MAX_WRONG_PICKS) finishNameIt(true);
+    else renderNameIt();
+  }
+
+  function finishNameIt(revealed) {
+    if (!cur || cur.ended) return;
+    cur.ended = true;
+    cur.revealed = revealed;
+    renderNameIt();
+    endOfRound(nameItScore(cur.wrong.size, revealed), revealed);
+  }
+
+  function renderNameIt() {
+    const done = cur.ended;
+    roundBox.replaceChildren(h('div', { class: 'ntp-round' },
+      h('div', { class: 'row ntp-qualities' }, cur.open.map((q) => {
+        const cls = ['ntp-quality'];
+        if (cur.wrong.has(q)) cls.push('wrong');
+        if (done && q === cur.quality) cls.push('right');
+        return h('button', {
+          type: 'button', class: cls.join(' '), disabled: done || cur.wrong.has(q),
+          'aria-label': `${QUALITY_LABELS[q] ?? q}${cur.wrong.has(q) ? ' (wrong)' : ''}`,
+          onclick: () => { blurActive(); pick(q); },
+        }, QUALITY_LABELS[q] ?? q);
+      })),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', disabled: done, onclick: () => { blurActive(); finishNameIt(true); } }, 'Reveal'),
+        h('button', { type: 'button', onclick: () => { blurActive(); replayNameIt(); } }, '▶ Play again')),
+      cur.wrong.size && !done ? h('p', { role: 'status', class: 'muted' }, `Not ${[...cur.wrong].map((q) => QUALITY_LABELS[q] ?? q).join(', ')}. Try again.`) : null));
+  }
+
+  // Enter = Next once a Name it round ended (Play it rounds use the controller's Enter).
+  const onKey = (e) => {
+    if (!cur?.nameIt || !cur.ended || isTextEntryTarget(e.target)) return;
+    if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = String(e.target?.tagName ?? '').toUpperCase();
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'SUMMARY' || tag === 'BUTTON' || tag === 'A') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    nextRound();
+  };
+  document.addEventListener('keydown', onKey);
+
+  // ---------- round end ----------
+  function endOfRound(score, revealed) {
+    if (!alive || !cur) return;
+    recordStat(chordKey(cur.quality), score);
+    const { chord, quality } = cur;
+    put(endEl, h('div', { class: 'panel studio-solved' },
+      h('h3', {}, revealed ? 'Revealed' : 'Got it!'),
+      h('div', { class: 'row' }, h('span', { class: 'solved-chord' },
+        h('b', {}, chord.symbol), h('span', { class: 'muted' }, QUALITY_LABELS[quality] ?? quality))),
+      h('p', { class: 'muted' }, 'Notes: ', chord.tones.map((t) => t.name).join(' ')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { blurActive(); nextRound(); } }, 'Next ', h('kbd', {}, 'Enter')))));
+    renderLevel();
+  }
+
+  renderSettings();
+  nextRound();
+
+  return () => {
+    alive = false;
+    rc?.destroy();
+    rc = null;
+    stopNameIt();
+    document.removeEventListener('keydown', onKey);
   };
 }
