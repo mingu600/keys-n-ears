@@ -2,7 +2,7 @@ import { filterByGenre, parsePack, parseImport, withoutToken, keepToken, pickLoc
 import { syncPacks } from '../core/github-sync.js';
 import { h, download } from './dom.js';
 import { STATUSES, updateSongStatus } from '../core/practice-log.js';
-import { flagsText, removeFlag, validFlag } from './studio-logic.js';
+import { flagsText, removeFlag, validFlag, issueUrl, repoOwnerFromHost } from './studio-logic.js';
 
 const badge = (text, cls = '', title = '') => h('span', { class: `badge ${cls}`, title }, text);
 
@@ -17,7 +17,7 @@ export function mount(el, params, ctx) {
   let packs = [];
   let songStatus = {};
   let flags = [];
-  let copyState = ''; // '', 'copied' or 'failed'
+  let reportRepo = null; // { owner, repo } for the "Report to GitHub" link, or null when unknown
 
   const onGenres = () => renderList();
   window.addEventListener('hub:genres', onGenres);
@@ -31,7 +31,10 @@ export function mount(el, params, ctx) {
 
   async function loadFlags() {
     try { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f.filter(validFlag) : []; } catch { /* keep current flags */ }
-    copyState = '';
+    let cfg = null;
+    try { cfg = await ctx.store.get('contentSync'); } catch { /* fall back to the Pages host */ }
+    const owner = cfg?.owner || repoOwnerFromHost(location.hostname);
+    reportRepo = owner ? { owner, repo: cfg?.repo || 'keys-n-ears-content' } : null;
   }
 
   function say(text) { message = text; if (alive) render(); }
@@ -107,21 +110,27 @@ export function mount(el, params, ctx) {
   }
 
   function flagsPanel() {
-    const all = flagsText(flags);
     const box = h('section', { class: 'panel flags' }, h('h2', {}, 'Flagged chords'),
       h('ul', { class: 'song-list' }, flags.map((f) => h('li', { class: 'song' },
         h('div', { class: 'flag-text' }, flagsText([f]).split('\n').slice(1).join('\n')),
         h('button', { type: 'button', onclick: () => clearFlag(f.id) }, 'Clear')))),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: copyFlags }, copyState === 'copied' ? 'Copied' : 'Copy for Claude')));
-    if (copyState === 'failed') {
-      const ta = h('textarea', { readonly: true, 'aria-label': 'Flagged chords text', onfocus: (e) => e.target.select() }, all);
-      box.append(h('p', { class: 'muted' }, 'Could not copy automatically. Select and copy this text:'), ta);
-    }
+      h('div', { class: 'row' },
+        reportRepo
+          ? h('a', { class: 'button primary', href: issueUrl(reportRepo, flags), target: '_blank', rel: 'noopener' }, 'Report to GitHub')
+          : h('span', { class: 'muted' }, 'Enter your GitHub owner under Content sync to report flags.'),
+        h('button', { type: 'button', onclick: clearAllFlags }, 'Clear all')),
+      h('p', { class: 'muted' }, 'Report opens a new issue in your content repo; press Submit there, then Clear all here.'));
     return box;
   }
 
-  async function copyFlags() {
-    try { await navigator.clipboard.writeText(flagsText(flags)); copyState = 'copied'; } catch { copyState = 'failed'; }
+  async function clearAllFlags() {
+    if (!confirm(`Clear all ${flags.length} flagged chords?`)) return;
+    try {
+      const cur = await ctx.store.get('chartFlags'); // keep malformed entries untouched, as Clear does
+      const shown = new Set(flags.map((f) => f.id));
+      await ctx.store.set('chartFlags', (Array.isArray(cur) ? cur : []).filter((f) => !shown.has(f?.id)));
+      flags = [];
+    } catch (err) { message = `Could not clear flags: ${err.message}`; }
     if (alive) render();
   }
 
@@ -131,7 +140,6 @@ export function mount(el, params, ctx) {
       const next = removeFlag(Array.isArray(cur) ? cur : [], id);
       await ctx.store.set('chartFlags', next);
       flags = next.filter(validFlag);
-      copyState = '';
     } catch (err) { message = `Could not clear flag: ${err.message}`; }
     if (alive) render();
   }

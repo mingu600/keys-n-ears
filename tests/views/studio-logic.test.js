@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey,
   buildSlots, checkKey, checkBass, checkChord, checkRound,
-  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText, validFlag,
+  createChordCapture, slotScore, applyStats, makeFlag, upsertFlag, removeFlag, flagsText, validFlag, issueUrl, repoOwnerFromHost,
 } from '../../src/views/studio-logic.js';
 
 const song = (extra = {}) => ({
@@ -186,4 +186,30 @@ test('validFlag keeps only well-formed flags', () => {
   assert.equal(validFlag({ ...f, id: 3 }), false);
   assert.equal(validFlag({ ...f, songId: undefined }), false);
   assert.equal(validFlag({ ...f, heard: 'A' }), false);
+});
+
+test('issueUrl builds a prefilled GitHub issue for the flags', () => {
+  const f = { id: 'x', songId: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', youtubeId: null,
+    section: 'Verse', step: 'chords', slotIndex: 2, chartSymbol: 'Am', heard: ['A', 'C', 'E', 'G'], at: '2026-11-29T10:00:00Z' };
+  const url = new URL(issueUrl({ owner: 'me', repo: 'content' }, [f]));
+  assert.equal(url.origin + url.pathname, 'https://github.com/me/content/issues/new');
+  assert.equal(url.searchParams.get('title'), 'Chart flags: 1 chord (2026-11-29)');
+  assert.equal(url.searchParams.get('labels'), 'chart-flag');
+  assert.equal(url.searchParams.get('body'), flagsText([f]));
+});
+
+test('issueUrl pluralises, dates by the newest flag, and caps the body', () => {
+  const mk = (i, at) => ({ id: `f${i}`, songId: 's', title: 'T'.repeat(200), artist: 'A', youtubeId: null,
+    section: 'Verse', step: 'bass', slotIndex: i, chartSymbol: 'C', heard: ['C'], at });
+  const flags = Array.from({ length: 60 }, (_, i) => mk(i, i === 7 ? '2026-12-02T00:00:00Z' : '2026-11-30T00:00:00Z'));
+  const url = new URL(issueUrl({ owner: 'me', repo: 'content' }, flags));
+  assert.equal(url.searchParams.get('title'), 'Chart flags: 60 chords (2026-12-02)');
+  const body = url.searchParams.get('body');
+  assert.ok(body.length <= 6000, String(body.length));
+  assert.match(body, /…and \d+ more — use Export in the app for the full list\.$/);
+});
+
+test('repoOwnerFromHost reads the owner from a GitHub Pages host', () => {
+  assert.equal(repoOwnerFromHost('mingu600.github.io'), 'mingu600');
+  assert.equal(repoOwnerFromHost('localhost'), null);
 });

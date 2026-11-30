@@ -140,6 +140,31 @@ export function flagsText(flags) {
   return ['Chart flags from Song Studio (please check these charts):', ...lines].join('\n');
 }
 
+const ISSUE_BODY_MAX = 6000; // keeps the prefilled URL well under browser/GitHub limits
+
+// A prefilled "new issue" link in the content repo, so flags reach Claude from any computer.
+export function issueUrl({ owner, repo }, flags) {
+  const newest = flags.reduce((d, f) => (f.at > d ? f.at : d), '').slice(0, 10);
+  const n = flags.length;
+  const title = `Chart flags: ${n} chord${n === 1 ? '' : 's'} (${newest})`;
+  let body = flagsText(flags);
+  if (body.length > ISSUE_BODY_MAX) {
+    const lines = body.split('\n');
+    let kept = lines.length;
+    const tail = (k) => `\n…and ${lines.length - k} more — use Export in the app for the full list.`;
+    while (kept > 1 && lines.slice(0, kept).join('\n').length + tail(kept).length > ISSUE_BODY_MAX) kept--;
+    body = lines.slice(0, kept).join('\n') + tail(kept);
+  }
+  const q = new URLSearchParams({ title, body, labels: 'chart-flag' });
+  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/new?${q}`;
+}
+
+// "<owner>.github.io" → "<owner>"; anything else → null.
+export function repoOwnerFromHost(host) {
+  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(String(host));
+  return m ? m[1] : null;
+}
+
 // A stored flag flagsText can render (imports may bring malformed ones).
 export const validFlag = (f) =>
   !!f && typeof f === 'object' && typeof f.id === 'string' && typeof f.songId === 'string' &&
