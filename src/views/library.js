@@ -25,7 +25,13 @@ export function mount(el, params, ctx) {
   async function refresh() {
     ctx.library = await ctx.library.reload();
     packs = await ctx.store.getPacks();
+    await loadFlags();
     if (alive) render();
+  }
+
+  async function loadFlags() {
+    try { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f : []; } catch { /* keep current flags */ }
+    copyState = '';
   }
 
   function say(text) { message = text; if (alive) render(); }
@@ -258,7 +264,7 @@ export function mount(el, params, ctx) {
 
   (async () => {
     try { if (ctx.store) songStatus = (await ctx.store.get('songStatus')) ?? {}; } catch { /* selects fall back to 'new' */ }
-    try { if (ctx.store) { const f = await ctx.store.get('chartFlags'); flags = Array.isArray(f) ? f : []; } } catch { /* no flags shown */ }
+    if (ctx.store) await loadFlags();
     try { if (ctx.store) packs = await ctx.store.getPacks(); } catch { /* render shows an error if the store is missing */ }
     if (alive) render();
   })();
