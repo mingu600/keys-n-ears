@@ -54,7 +54,13 @@ export function mergeLibrary(seeds, packs, userSongs) {
     } catch (e) { warnings.push(`pack ${pack.id}: malformed, partly skipped (${e.message})`); }
   }
   for (const u of userSongs) {
-    byId.set(u.id, { ...clone(u), source: byId.has(u.id) ? 'seed-edited' : 'user' });
+    const earlier = byId.get(u.id);
+    const song = { ...clone(u), source: earlier ? 'seed-edited' : 'user' };
+    // An edit saved before the seed had a checked link keeps no link of its own: inherit it.
+    if (song.youtube?.id == null && earlier?.youtube?.id != null) {
+      song.youtube = { id: earlier.youtube.id, offset: earlier.youtube.offset ?? 0 };
+    }
+    byId.set(u.id, song);
   }
   const songs = [...byId.values()].sort((a, b) => String(a.title).localeCompare(String(b.title)));
   return { songs, warnings };

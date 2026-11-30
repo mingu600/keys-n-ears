@@ -24,6 +24,25 @@ test('mergeLibrary pack songs replace seeds with source pack', () => {
   const r = mergeLibrary([{ id: 'a', title: 'A' }], [{ id: 'p', createdAt: '1', songs: [{ id: 'a', title: 'A pack' }, { id: 'n', title: 'N' }], hooks: {} }], []);
   assert.deepEqual(r.songs.map(s => [s.id, s.source]), [['a', 'pack'], ['n', 'pack']]);
 });
+test('mergeLibrary: edited song with no link inherits seed link', () => {
+  const seeds = [{ id: 'a', title: 'A', youtube: { id: 'AAAAAAAAAAA', offset: 3 } }];
+  const users = [{ id: 'a', title: 'A', youtube: { id: null, offset: 0 } }, { id: 'a2', title: 'Z' }];
+  const r = mergeLibrary(seeds, [], users);
+  const a = r.songs.find(s => s.id === 'a');
+  assert.deepEqual(a.youtube, { id: 'AAAAAAAAAAA', offset: 3 });
+  assert.equal(a.source, 'seed-edited');
+  assert.equal(users[0].youtube.id, null);
+  assert.equal(seeds[0].youtube.offset, 3);
+  const r2 = mergeLibrary(seeds, [], [{ id: 'a', title: 'A' }]);
+  assert.deepEqual(r2.songs[0].youtube, { id: 'AAAAAAAAAAA', offset: 3 });
+  const r3 = mergeLibrary([], [{ id: 'p', createdAt: '1', songs: [{ id: 'a', title: 'A', youtube: { id: 'PPPPPPPPPPP' } }], hooks: {} }], [{ id: 'a', title: 'A', youtube: { id: null } }]);
+  assert.deepEqual(r3.songs[0].youtube, { id: 'PPPPPPPPPPP', offset: 0 });
+});
+test('mergeLibrary: user link wins', () => {
+  const seeds = [{ id: 'a', title: 'A', youtube: { id: 'AAAAAAAAAAA', offset: 3 } }];
+  const r = mergeLibrary(seeds, [], [{ id: 'a', title: 'A', youtube: { id: 'BBBBBBBBBBB', offset: 1 } }]);
+  assert.deepEqual(r.songs[0].youtube, { id: 'BBBBBBBBBBB', offset: 1 });
+});
 test('parsePack rejects bad packs and drops bad hooks', () => {
   assert.equal(parsePack('{').ok, false);
   assert.equal(parsePack('{"app":"practice-hub","kind":"backup","version":1,"id":"x"}').ok, false);
