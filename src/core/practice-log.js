@@ -24,6 +24,41 @@ export function minutesOn(log, date) {
   return (log[dayKey(date)] ?? []).length;
 }
 
+// ---------- calendar ----------
+// A day counts toward the streak once it reaches this many minutes.
+export const STREAK_MIN = 10;
+
+// 0 = none, 1 = 1-9 min, 2 = 10-29 min, 3 = 30+ min.
+export function shadeLevel(minutes) {
+  if (minutes >= 30) return 3;
+  if (minutes >= STREAK_MIN) return 2;
+  return minutes > 0 ? 1 : 0;
+}
+
+// Every day of `date`'s month at local midnight, with minutes practiced.
+export function monthDays(log, date) {
+  const y = date.getFullYear();
+  const m = date.getMonth();
+  const count = new Date(y, m + 1, 0).getDate();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(y, m, i + 1);
+    return { date: d, minutes: minutesOn(log, d) };
+  });
+}
+
+// Consecutive STREAK_MIN days ending today, or ending yesterday while today is still short.
+// Steps by calendar date (not 24h) so DST changes cannot skip or repeat a day.
+export function currentStreak(log, today) {
+  let d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (minutesOn(log, d) < STREAK_MIN) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  let n = 0;
+  while (minutesOn(log, d) >= STREAK_MIN) {
+    n += 1;
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  }
+  return n;
+}
+
 // ---------- song status (kv `songStatus`) ----------
 export const STATUSES = ['new', 'learning', 'can play'];
 

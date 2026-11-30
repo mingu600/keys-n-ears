@@ -35,3 +35,42 @@ test('updateSongStatus re-reads kv so other entries survive', async () => {
   assert.ok(kv.songStatus.late && kv.songStatus.other);
   assert.equal(kv.songStatus.a.status, 'learning');
 });
+
+import { dayKey, STREAK_MIN, shadeLevel, monthDays, currentStreak } from '../../src/core/practice-log.js';
+
+const withMinutes = (log, date, n) => ({ ...log, [dayKey(date)]: Array.from({ length: n }, (_, i) => i) });
+
+test('shadeLevel steps at 1, 10, 30', () => {
+  assert.equal(STREAK_MIN, 10);
+  assert.deepEqual([0, 1, 9, 10, 29, 30, 120].map(shadeLevel), [0, 1, 1, 2, 2, 3, 3]);
+});
+
+test('monthDays covers the whole month with minutes', () => {
+  const log = withMinutes({}, new Date(2026, 10, 12), 14);
+  const days = monthDays(log, new Date(2026, 10, 29, 15, 0));
+  assert.equal(days.length, 30);
+  assert.equal(days[0].date.getDate(), 1);
+  assert.equal(days[0].date.getHours(), 0);
+  assert.equal(days[11].minutes, 14);
+  assert.equal(days[0].minutes, 0);
+  assert.equal(monthDays({}, new Date(2028, 1, 10)).length, 29); // leap Feb
+});
+
+test('currentStreak counts 10+ min days, ending yesterday if today is short', () => {
+  let log = {};
+  for (const d of [26, 27, 28]) log = withMinutes(log, new Date(2026, 10, d), 10);
+  assert.equal(currentStreak(log, new Date(2026, 10, 29, 8)), 3); // today 0 min
+  log = withMinutes(log, new Date(2026, 10, 29), 5);
+  assert.equal(currentStreak(log, new Date(2026, 10, 29, 8)), 3); // today 5 min
+  log = withMinutes(log, new Date(2026, 10, 29), 10);
+  assert.equal(currentStreak(log, new Date(2026, 10, 29, 8)), 4); // today counts
+  log = withMinutes(log, new Date(2026, 10, 27), 9);
+  assert.equal(currentStreak(log, new Date(2026, 10, 29, 8)), 2); // gap breaks it
+  assert.equal(currentStreak({}, new Date(2026, 10, 29)), 0);
+});
+
+test('currentStreak crosses month start and DST end', () => {
+  let log = {};
+  for (const [m, d] of [[9, 30], [9, 31], [10, 1], [10, 2]]) log = withMinutes(log, new Date(2026, m, d), 12);
+  assert.equal(currentStreak(log, new Date(2026, 10, 2, 20)), 4);
+});
