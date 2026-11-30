@@ -4,8 +4,7 @@ import { isTextEntryTarget } from '../core/midi.js';
 import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
-import { poolFromSongs, progressionPrompt, voiceLeadOk } from './drill-logic.js';
-import { createChordCapture } from './studio-logic.js';
+import { poolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture } from './drill-logic.js';
 import { makeSlip, appendSlip } from '../core/slips.js';
 
 const STORE_KEY = 'chord-drill:v2';
@@ -55,7 +54,7 @@ export function mount(el, params, ctx) {
   const $ = (id) => el.querySelector('#' + id);
   let advanceTimer = null;
   let rafId = 0;
-  let capture = createChordCapture(); // notes held together, emitted when every key is released
+  const capture = createSlipCapture(); // notes held together, emitted when every key is released
   let slipWrite = Promise.resolve(); // chained so quick slips don't overwrite each other
 
   const saved = load();
@@ -132,7 +131,7 @@ export function mount(el, params, ctx) {
   }
 
   function nextChord() {
-    capture = createChordCapture(); // a chord held through the advance must not count against the new one
+    capture.reset(state.held); // held notes count toward the new chord, but releasing them alone isn't an attempt
     const leading = state.settings.mode === 'lead' && nextLeadChord();
     if (!leading) state.lead = null;
     if (state.settings.mode === 'lead' && !leading) {

@@ -1,4 +1,5 @@
 // Pure helpers for the drill's song-based pool and voice-leading mode.
+import { createChordCapture } from './studio-logic.js';
 import { sectionChords } from '../library/schema.js';
 import { upperVoiceMove } from '../theory/voicing.js';
 
@@ -29,4 +30,29 @@ export function progressionPrompt(song) {
 
 export function voiceLeadOk(prevNotes, nextNotes, maxMove = 4) {
   return upperVoiceMove(prevNotes, nextNotes) <= maxMove;
+}
+
+// Chord capture for slip logging. `reset(held)` starts a new chord: notes still held count in the next
+// attempt, but releasing them without pressing anything new is not an attempt.
+export function createSlipCapture() {
+  let inner = createChordCapture();
+  let pressed = false;
+  return {
+    reset(held) {
+      inner = createChordCapture();
+      for (const n of held) inner.on(n);
+      pressed = false;
+    },
+    on(note) {
+      pressed = true;
+      inner.on(note);
+    },
+    off(note) {
+      const out = inner.off(note);
+      if (!out) return null;
+      const attempt = pressed;
+      pressed = false;
+      return attempt ? out : null;
+    },
+  };
 }
