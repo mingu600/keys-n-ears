@@ -1,10 +1,12 @@
-import { buildPool, matches, revealVoicing, FAMILIES } from '../theory/chords.js';
+import { buildPool, matches, chordDiff, revealVoicing, FAMILIES } from '../theory/chords.js';
 import { record, pickNext, weakest, scoreFromTime, withHint, SKIP_SCORE, TARGETS } from '../core/scheduler.js';
 import { isTextEntryTarget } from '../core/midi.js';
 import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, progressionPrompt, voiceLeadOk } from './drill-logic.js';
+import { createChordCapture } from './studio-logic.js';
+import { makeSlip, appendSlip } from '../core/slips.js';
 
 const STORE_KEY = 'chord-drill:v2';
 const ADVANCE_DELAY_MS = 350;
@@ -53,6 +55,8 @@ export function mount(el, params, ctx) {
   const $ = (id) => el.querySelector('#' + id);
   let advanceTimer = null;
   let rafId = 0;
+  let capture = createChordCapture(); // notes held together, emitted when every key is released
+  let slipWrite = Promise.resolve(); // chained so quick slips don't overwrite each other
 
   const saved = load();
   const state = {
@@ -128,6 +132,7 @@ export function mount(el, params, ctx) {
   }
 
   function nextChord() {
+    capture = createChordCapture(); // a chord held through the advance must not count against the new one
     const leading = state.settings.mode === 'lead' && nextLeadChord();
     if (!leading) state.lead = null;
     if (state.settings.mode === 'lead' && !leading) {
@@ -273,6 +278,24 @@ export function mount(el, params, ctx) {
   // ---------- wiring ----------
   const keyboard = createKeyboard($('keyboard'), { onClick: (note) => midi.toggle(note) });
 
+  // A wrong chord released in full is a slip: log which notes were missing or extra.
+  function logSlip(notes) {
+    if (state.solved || !state.current || notes.length < 2) return;
+    const opts = { lenient: state.settings.lenient, strict: state.settings.strict };
+    if (matches(state.current, notes, opts)) return; // right notes (e.g. a voice-leading reject): not a slip
+    const slip = makeSlip(state.current, chordDiff(state.current, notes, opts), new Date());
+    if (!ctx.store) return;
+    slipWrite = slipWrite.then(() => appendSlip(ctx.store, slip)).catch((e) => console.error('chord slip not saved', e));
+  }
+
+  const offNote = midi.on('note', ({ type, note }) => {
+    if (type === 'on') capture.on(note);
+    else if (type === 'off') {
+      const notes = capture.off(note);
+      if (notes) logSlip(notes);
+    }
+  });
+
   const offChange = midi.on('change', ({ held, source }) => {
     state.held = held;
     if (source !== 'midi') sound.echo(held);
@@ -321,6 +344,7 @@ export function mount(el, params, ctx) {
     window.removeEventListener('keydown', onKeydown);
     window.removeEventListener('hub:genres', onGenres);
     offChange();
+    offNote();
     cancelAnimationFrame(rafId);
     clearTimeout(advanceTimer);
     midi.clear();
