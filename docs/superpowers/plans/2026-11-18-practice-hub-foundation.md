@@ -577,4 +577,4 @@ test('voiceLeadOk threshold', () => {
 - [x] **Step 3:** Implement the modules and wire the views.
 - [x] **Step 4: Browser checks:** play a few chords → home shows today's minutes ≥ 1. With "From my songs" + genre `Jazz`, the drill shows only chords from jazz seeds (e.g. `Cm7`, `F7`, `B♭maj7`). Voice-leading mode with `C G Am F`: playing C (`c e g` area) then a G in a far-away inversion shows "Right chord, smoother move?". Set a song to "learning" in the Library → it appears under home "Recent" after it's practiced.
 - [x] **Step 5:** `npm test` passes. Commit: `feat(drill): song-based pool, extended chords, strict mode, voice leading; practice log and song status`.
-- [ ] **Step 6:** Push (`git push`). Pages updates. Tell the user the foundation is live and that Plan 2 (Song Studio + Name That Progression) is next.
+- [x] **Step 6:** Push (`git push`). Pages updates. Tell the user the foundation is live and that Plan 2 (Song Studio + Name That Progression) is next.
