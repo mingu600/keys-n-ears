@@ -5,7 +5,7 @@ import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, logsDrillTime } from './drill-logic.js';
-import { makeSlip, appendSlip } from '../core/slips.js';
+import { makeSlip, appendSlip, activeSlips, watchText, bumpRun, updateRun, RUNS_KEY, FIX_AFTER } from '../core/slips.js';
 import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
 
 const STORE_KEY = 'chord-drill:v2';
@@ -13,6 +13,7 @@ const ADVANCE_DELAY_MS = 350;
 const DRILL_HTML = `
     <section class="stage">
       <div class="chordrow"><div id="chord" class="chord">…</div><span id="next" class="next muted"></span></div>
+      <p id="watch" class="watch"></p>
       <div class="meta">
         <span id="feedback" class="feedback"></span>
       </div>
@@ -35,7 +36,7 @@ const DRILL_HTML = `
         <label><input type="checkbox" id="lenient"> Allow dropping the 5th in 4-note chords</label>
         <label><input type="checkbox" id="strict"> Strict voicing (every chord tone)</label>
         <label>Chords from <select id="source"><option value="all">All chords</option><option value="songs">From my songs</option></select></label>
-        <label>Mode <select id="mode"><option value="single">Single chords</option><option value="lead">Voice leading</option><option value="inversions">Inversions</option></select></label>
+        <label>Mode <select id="mode"><option value="single">Single chords</option><option value="lead">Voice leading</option><option value="inversions">Inversions</option><option value="fix">Fix my slips</option></select></label>
         <p id="pool-size" class="muted"></p>
       </div>
       <div class="panel">
@@ -56,6 +57,7 @@ export function mount(el, params, ctx) {
   const capture = createSlipCapture(); // notes held together, emitted when every key is released
   let slipWrite = Promise.resolve(); // chained so quick slips don't overwrite each other
   let progressWrite = Promise.resolve(); // same for the weekly progress log
+  let disposed = false;
 
   const saved = load();
   const state = {
@@ -72,6 +74,12 @@ export function mount(el, params, ctx) {
     session: { count: 0, timedCount: 0, totalMs: 0 },
     poolNote: '',
     lead: null, // { song, chords, idx, prevNotes } while walking a progression
+    slipLog: [], // chordSlips, kept in memory for Fix my slips
+    runs: {}, // chordSlipRuns: clean hits in a row per quality
+    slipsLoaded: false,
+    slipped: false, // a slip was logged on the current prompt
+    fixing: false, // the Fix my slips pool is in use
+    watch: new Map(), // quality -> reminder text while fixing
   };
 
   // ---------- persistence (per-browser only) ----------
@@ -94,6 +102,21 @@ export function mount(el, params, ctx) {
   function rebuildPool() {
     if (state.settings.families.length === 0) state.settings.families = ['triads'];
     state.poolNote = '';
+    state.fixing = false;
+    state.watch = new Map();
+    if (state.settings.mode === 'fix') {
+      const active = activeSlips(state.slipLog, state.runs);
+      const qualities = new Set(active.map((a) => a.quality));
+      const pool = buildPool({ families: Object.keys(FAMILIES), slash: state.settings.slash }).filter((c) => qualities.has(c.quality));
+      if (pool.length) {
+        state.fixing = true;
+        state.watch = new Map(active.map((a) => [a.quality, watchText(a.item)]));
+        state.pool = pool;
+        $('pool-size').textContent = `${pool.length} chords in rotation.`;
+        return;
+      }
+      if (state.slipsLoaded) state.poolNote = 'No slips to fix right now, using single chords.';
+    }
     const inversions = state.settings.mode === 'inversions';
     let pool = null;
     if (state.settings.source === 'songs') {
@@ -159,7 +182,9 @@ export function mount(el, params, ctx) {
     state.untimed = state.untimedNext;
     state.untimedNext = false;
     state.solved = false;
+    state.slipped = false;
     $('chord').textContent = state.current.symbol;
+    $('watch').textContent = !leading && state.fixing ? (state.watch.get(state.current.quality) ?? '') : '';
     $('chord').className = 'chord';
     $('feedback').textContent = '';
     render();
@@ -178,7 +203,9 @@ export function mount(el, params, ctx) {
     if (state.lead) state.lead.prevNotes = [...state.held];
     const ms = performance.now() - state.shownAt;
     const { timed, score } = answerScore(ms, TARGETS.chord, { untimed: state.untimed, usedHint: state.usedHint });
-    const message = state.usedHint ? 'Got it (hint used)' : timed ? `${(ms / 1000).toFixed(2)}s` : 'Got it (not timed)';
+    const fixed = countClean();
+    if (fixed && state.settings.mode === 'fix') rebuildPool(); // retired: out of the pool from the next chord
+    const message = fixed ? `${fixed} slip fixed` : state.usedHint ? 'Got it (hint used)' : timed ? `${(ms / 1000).toFixed(2)}s` : 'Got it (not timed)';
     if (logsDrillTime({ timed, usedHint: state.usedHint, voiceLeading: !!state.lead })) logTime(state.current.id, ms);
     finish(score, timed ? ms : null, message);
   }
@@ -189,6 +216,17 @@ export function mount(el, params, ctx) {
     const at = new Date();
     progressWrite = progressWrite.then(() => updateProgressLog(ctx.store, (l) => addDrillTime(l, chordId, ms, at)))
       .catch((e) => console.error('drill time not saved', e));
+  }
+
+  // A clean solve (no hint, no slip on this prompt) extends the quality's run.
+  // Returns the quality's label when this hit retired an active slip.
+  function countClean() {
+    const q = state.current.quality;
+    if (state.usedHint || state.slipped || !q) return null;
+    const wasActive = activeSlips(state.slipLog, state.runs).find((a) => a.quality === q);
+    state.runs = bumpRun(state.runs, q, true);
+    if (ctx.store) slipWrite = slipWrite.then(() => updateRun(ctx.store, q, true)).catch((e) => console.error('slip run not saved', e));
+    return wasActive && state.runs[q].clean === FIX_AFTER ? wasActive.label : null;
   }
 
   // score null = don't touch the stats; rawMs null = untimed, kept out of the average.
@@ -305,8 +343,14 @@ export function mount(el, params, ctx) {
     const opts = { lenient: state.settings.lenient, strict: state.settings.strict };
     if (matches(state.current, notes, opts)) return; // right notes (e.g. a voice-leading reject): not a slip
     const slip = makeSlip(state.current, chordDiff(state.current, notes, opts), new Date());
+    state.slipped = true;
+    state.slipLog = [...state.slipLog, slip].slice(-500);
+    state.runs = bumpRun(state.runs, slip.quality, false);
     if (!ctx.store) return;
-    slipWrite = slipWrite.then(() => appendSlip(ctx.store, slip)).catch((e) => console.error('chord slip not saved', e));
+    slipWrite = slipWrite
+      .then(() => appendSlip(ctx.store, slip))
+      .then(() => updateRun(ctx.store, slip.quality, false))
+      .catch((e) => console.error('chord slip not saved', e));
   }
 
   const offNote = midi.on('note', ({ type, note }) => {
@@ -365,8 +409,26 @@ export function mount(el, params, ctx) {
   rebuildPool();
   renderStats();
   nextChord();
+  loadSlips();
+
+  // Slip log and clean runs come from the async store; Fix my slips waits for them.
+  async function loadSlips() {
+    try {
+      if (ctx.store) {
+        const [log, runs] = await Promise.all([ctx.store.get('chordSlips'), ctx.store.get(RUNS_KEY)]);
+        state.slipLog = [...(Array.isArray(log) ? log : []), ...state.slipLog].slice(-500);
+        if (runs && typeof runs === 'object' && !Array.isArray(runs)) state.runs = { ...runs, ...state.runs };
+      }
+    } catch (e) {
+      console.error('chord slips not loaded', e);
+    }
+    if (disposed) return;
+    state.slipsLoaded = true;
+    if (state.settings.mode === 'fix') applySettings();
+  }
 
   return () => {
+    disposed = true;
     window.removeEventListener('keydown', onKeydown);
     window.removeEventListener('hub:genres', onGenres);
     window.removeEventListener('blur', onAway);

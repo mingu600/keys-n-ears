@@ -46,7 +46,7 @@
   - `updateRun(store, quality, clean)` async → new runs; reads kv `chordSlipRuns`, applies `bumpRun`, writes back.
   - `export const RUNS_KEY = 'chordSlipRuns'`, `export const FIX_AFTER = 3`.
 
-- [ ] **Step 1: Write failing tests** in `tests/core/slips.test.js` (reuse the file's `slip()` helper):
+- [x] **Step 1: Write failing tests** in `tests/core/slips.test.js` (reuse the file's `slip()` helper):
 
 ```js
 test('activeSlips: qualities with ≥3 slips and run < 3', () => {
@@ -83,10 +83,10 @@ test('updateRun reads, bumps and writes chordSlipRuns', async () => {
 });
 ```
 
-- [ ] **Step 2:** Run `node --test tests/core/slips.test.js` — expect FAIL (imports not exported).
-- [ ] **Step 3:** Implement the five exports above in `src/core/slips.js`.
-- [ ] **Step 4:** Run `npm test` — expect all PASS.
-- [ ] **Step 5:** Commit `feat(slips): active slips, warning text and clean-run counts`.
+- [x] **Step 2:** Run `node --test tests/core/slips.test.js` — expect FAIL (imports not exported).
+- [x] **Step 3:** Implement the five exports above in `src/core/slips.js`.
+- [x] **Step 4:** Run `npm test` — expect all PASS.
+- [x] **Step 5:** Commit `feat(slips): active slips, warning text and clean-run counts`.
 
 ### Task 2: Fix my slips mode in Chord Drill
 
@@ -97,10 +97,10 @@ test('updateRun reads, bumps and writes chordSlipRuns', async () => {
 **Interfaces:**
 - Consumes: Task 1 exports; `buildPool({ families, slash })`, `FAMILIES`, `QUALITIES` from `src/theory/chords.js`.
 
-- [ ] **Step 1: Markup.** Add `<option value="fix">Fix my slips</option>` to `#mode`. Add `<p id="watch" class="watch"></p>` directly after `.chordrow` in `.stage`. CSS in `style.css` near `.chordrow`: `.watch { text-align: center; color: var(--lilac-deep); margin: .25rem 0 0; min-height: 1.4em; }` (check the variable exists; use an existing accent variable if not).
-- [ ] **Step 2: State + load.** Add `state.slipLog = []`, `state.runs = {}`, `state.slipsLoaded = false`, `state.slipped = false`. After the initial `nextChord()`, an async load: read `chordSlips` and `RUNS_KEY` from `ctx.store` (try/catch, `console.error` on failure, keep empty); set `slipsLoaded = true`; if `state.settings.mode === 'fix'`, call `applySettings()`.
-- [ ] **Step 3: Pool.** In `rebuildPool`, when mode is `fix`: `active = activeSlips(state.slipLog, state.runs)`; pool = `buildPool({ families: Object.keys(FAMILIES), slash: state.settings.slash })` filtered to active qualities; ignores `source` (Claude's call). If `slipsLoaded` and pool is empty → note "No slips to fix right now, using single chords." and fall back to the normal path. Before load, fall back silently. Store `state.watch = new Map(active.map((a) => [a.quality, watchText(a.item)]))`.
-- [ ] **Step 4: Prompt.** In `nextChord`: reset `state.slipped = false`; set `#watch` text to `state.watch.get(state.current.quality) ?? ''` only when mode is `fix` and the fix pool is in use, else `''`.
-- [ ] **Step 5: Counting.** In `logSlip`, after the `matches` guard: `state.slipped = true`; push the slip onto `state.slipLog` (keep last 500); `state.runs = bumpRun(state.runs, quality, false)`; chain `updateRun(ctx.store, quality, false)` onto `slipWrite`. In `check()`, at the success point (after the voice-lead check), if `!state.usedHint && !state.slipped`: bump in memory + chain `updateRun(..., true)`; if the new run equals `FIX_AFTER` and the quality was active (in `state.watch` / `activeSlips` before the bump), the `finish` message becomes `"<label> slip fixed"`, and in fix mode call `rebuildPool()` before the next chord.
-- [ ] **Step 6: Verify.** `npm test` all PASS. Then in the browser (`npm run dev` from this worktree on a free port, e.g. `python3 -m http.server 8011`): seed 3 `m7` slips by playing wrong m7s (or via devtools store), pick "Fix my slips", confirm only m7 chords with "watch the ♭7", play 3 clean → "m7 slip fixed" and fallback note. Reload with mode `fix` saved: no crash, pool switches after load.
-- [ ] **Step 7:** Commit `feat(drill): fix my slips mode`.
+- [x] **Step 1: Markup.** Add `<option value="fix">Fix my slips</option>` to `#mode`. Add `<p id="watch" class="watch"></p>` directly after `.chordrow` in `.stage`. CSS in `style.css` near `.chordrow`: `.watch { text-align: center; color: var(--lilac-deep); margin: .25rem 0 0; min-height: 1.4em; }` (check the variable exists; use an existing accent variable if not).
+- [x] **Step 2: State + load.** Add `state.slipLog = []`, `state.runs = {}`, `state.slipsLoaded = false`, `state.slipped = false`. After the initial `nextChord()`, an async load: read `chordSlips` and `RUNS_KEY` from `ctx.store` (try/catch, `console.error` on failure, keep empty); set `slipsLoaded = true`; if `state.settings.mode === 'fix'`, call `applySettings()`.
+- [x] **Step 3: Pool.** In `rebuildPool`, when mode is `fix`: `active = activeSlips(state.slipLog, state.runs)`; pool = `buildPool({ families: Object.keys(FAMILIES), slash: state.settings.slash })` filtered to active qualities; ignores `source` (Claude's call). If `slipsLoaded` and pool is empty → note "No slips to fix right now, using single chords." and fall back to the normal path. Before load, fall back silently. Store `state.watch = new Map(active.map((a) => [a.quality, watchText(a.item)]))`.
+- [x] **Step 4: Prompt.** In `nextChord`: reset `state.slipped = false`; set `#watch` text to `state.watch.get(state.current.quality) ?? ''` only when mode is `fix` and the fix pool is in use, else `''`.
+- [x] **Step 5: Counting.** In `logSlip`, after the `matches` guard: `state.slipped = true`; push the slip onto `state.slipLog` (keep last 500); `state.runs = bumpRun(state.runs, quality, false)`; chain `updateRun(ctx.store, quality, false)` onto `slipWrite`. In `check()`, at the success point (after the voice-lead check), if `!state.usedHint && !state.slipped`: bump in memory + chain `updateRun(..., true)`; if the new run equals `FIX_AFTER` and the quality was active (in `state.watch` / `activeSlips` before the bump), the `finish` message becomes `"<label> slip fixed"`, and in fix mode call `rebuildPool()` before the next chord.
+- [x] **Step 6: Verify.** `npm test` all PASS. Then in the browser (`npm run dev` from this worktree on a free port, e.g. `python3 -m http.server 8011`): seed 3 `m7` slips by playing wrong m7s (or via devtools store), pick "Fix my slips", confirm only m7 chords with "watch the ♭7", play 3 clean → "m7 slip fixed" and fallback note. Reload with mode `fix` saved: no crash, pool switches after load.
+- [x] **Step 7:** Commit `feat(drill): fix my slips mode`.

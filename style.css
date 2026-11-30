@@ -215,6 +215,7 @@ details.notes { margin: 1rem 0; }
 
 .chordrow { display: flex; align-items: baseline; justify-content: center; gap: 1.25rem; }
 .chordrow .next { font-size: 1.5rem; }
+.watch { text-align: center; color: var(--lilac-deep); margin: .25rem 0 0; min-height: 1.4em; }
 .chordrow .next:not(:empty)::before { content: '\2192\00a0'; }
 .recent-list { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.25rem; }
 
