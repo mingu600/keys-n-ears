@@ -1,15 +1,27 @@
-// Song Studio: song picker (#/studio) and song page (#/studio/:id) with player, section marks and loops.
+// Song Studio: song picker (#/studio) and song page (#/studio/:id) with player, section marks, loops
+// and the key / bass / chord rounds for the selected section.
 import { createYouTube } from '../core/youtube.js';
 import { isTextEntryTarget } from '../core/midi.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
-import { revealVoicing } from '../theory/chords.js';
-import { formOf, marksFor, stamp, nextUnmarked, loopRange, buildSlots } from './studio-logic.js';
+import { revealVoicing, parseNote } from '../theory/chords.js';
+import { toRoman } from '../theory/roman.js';
+import { songProgressions } from '../library/schema.js';
+import {
+  formOf, marksFor, stamp, nextUnmarked, loopRange, sectionKey, buildSlots,
+  checkKey, checkBass, checkChord, checkRound, createChordCapture, slotScore, applyStats, makeFlag, upsertFlag,
+} from './studio-logic.js';
 import { h, put } from './dom.js';
 
 const RATES = [0.5, 0.75, 1];
 const PIANO_GAP_MS = 1000;
 const LEARNING_WEIGHT = 3;
+const DRILL_KEY = 'chord-drill:v2'; // Chord Drill's localStorage: { settings: { strict, ... }, stats }
+const STEPS = [['key', 'Key'], ['bass', 'Bass'], ['chords', 'Chords']];
+const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = (n) => SHARPS[((n % 12) + 12) % 12];
+// Plain sharp names by pitch class, low to high, duplicates removed.
+const heardNames = (notes) => [...new Set([...notes].sort((a, b) => a - b).map(noteName))];
 
 const badge = (text, cls = '') => h('span', { class: `badge ${cls}` }, text);
 const blurActive = () => document.activeElement?.blur?.();
@@ -18,6 +30,14 @@ const searchUrl = (song) =>
 
 async function readKv(store, key, fallback) {
   try { return (await store.get(key)) ?? fallback; } catch { return fallback; }
+}
+
+function drillStrict() {
+  try { return JSON.parse(localStorage.getItem(DRILL_KEY))?.settings?.strict === true; } catch { return false; }
+}
+
+function progressionsOf(song) {
+  try { return songProgressions(song); } catch { return []; }
 }
 
 export function mount(el, params, ctx) {
@@ -141,7 +161,25 @@ function songPage(root, id, ctx) {
   // Key, bass and chord steps for the selected section render into this container.
   const steps = h('div', { class: 'studio-steps', id: 'studio-steps' });
 
-  root.append(h('p', {}, h('a', { href: '#/studio' }, '← All songs')), header, ytBox, fallbackBox, chips, controls, msg, steps);
+  // ---------- footer: song status + chart edit ----------
+  const footMsg = h('span', { role: 'status', class: 'muted' });
+  const setStatus = async (status, label) => {
+    blurActive();
+    try {
+      await updateSongStatus(ctx.store, song.id, new Date(), status);
+      if (alive) footMsg.textContent = `Marked as ${label}.`;
+    } catch (e) {
+      if (alive) footMsg.textContent = `Could not save the status: ${e.message}`;
+    }
+  };
+  const footer = h('div', { class: 'row studio-foot' },
+    h('span', { class: 'muted' }, 'This song:'),
+    h('button', { type: 'button', onclick: () => setStatus('learning', 'learning') }, 'Learning'),
+    h('button', { type: 'button', onclick: () => setStatus('can play', 'can play') }, 'Can play'),
+    h('a', { href: `#/song/${encodeURIComponent(song.id)}/edit` }, 'Chart looks wrong'),
+    footMsg);
+
+  root.append(h('p', {}, h('a', { href: '#/studio' }, '← All songs')), header, ytBox, fallbackBox, chips, controls, msg, steps, footer);
 
   const highlighted = () => (marking ? nextUnmarked(state.starts, 0) : -1);
 
@@ -191,9 +229,282 @@ function songPage(root, id, ctx) {
         hasSection ? null : h('span', { class: 'muted' }, 'Pick a section to hear its chords.')));
   }
 
-  function renderSteps() {
-    // Filled in by the key/bass/chord steps; re-run whenever the selection changes.
+  // ---------- steps: key, bass, chords ----------
+  // A round is one array of slot states per section + step; it lives for this visit.
+  // slot state: { target, answer, played, status: empty|filled|wrong|right|revealed, firstCheck, helped, revealed, overridden, preset }
+  const rounds = new Map();
+  let step = null; // 'key' | 'bass' | 'chords'
+  let helpMe = false;
+  let capture = createChordCapture();
+  let viewKey = '';
+  let roundMsg = '';
+  const locked = (r) => r.status === 'right' || r.status === 'revealed';
+  const fresh = (target) => ({ target, answer: null, played: null, status: 'empty', firstCheck: null, helped: false, revealed: false, overridden: false, preset: false });
+
+  function sectionInfo() {
+    if (state.selected == null || marking) return null;
+    const name = state.form[state.selected]?.section;
+    if (name == null) return null;
+    const key = sectionKey(song, name);
+    const slots = buildSlots(song, name);
+    const enabled = { key: key != null, bass: slots.some((s) => s.chord), chords: slots.some((s) => s.chord) };
+    return { name, key, slots, enabled };
   }
+
+  function roundFor(info, kind) {
+    const k = `${info.name}|${kind}`;
+    if (!rounds.has(k)) {
+      rounds.set(k, kind === 'key'
+        ? [fresh({ key: info.key })]
+        : info.slots.map((t) => {
+          const r = fresh(t);
+          if (!t.chord) { r.status = 'right'; r.preset = true; } // nothing to play (N.C. etc): shown, counts as right
+          return r;
+        }));
+    }
+    return rounds.get(k);
+  }
+
+  function current() {
+    const info = sectionInfo();
+    if (!info || !step || !info.enabled[step]) return null;
+    return { info, kind: step, round: roundFor(info, step) };
+  }
+
+  function checker(kind) {
+    if (kind === 'key') return (t, a) => checkKey(t.key, a);
+    if (kind === 'bass') return checkBass;
+    const strict = drillStrict();
+    return (t, a) => checkChord(t, a, { strict });
+  }
+
+  // Chord Drill stats: written once, when a chord slot resolves (right, revealed or overridden).
+  function recordStats(kind, resolved) {
+    if (kind !== 'chords') return;
+    const entries = resolved
+      .filter((r) => r.target.chord && !r.preset)
+      .map((r) => ({ chordId: r.target.chord.id, score: slotScore(r) }))
+      .filter((e) => e.score != null);
+    if (!entries.length) return;
+    try {
+      localStorage.setItem(DRILL_KEY, applyStats(localStorage.getItem(DRILL_KEY), entries, Date.now()));
+    } catch (e) { console.warn('Chord Drill stats not saved', e); }
+  }
+
+  // Check the filled slots in `list`. Right slots lock; wrong ones keep what was played and empty for the next round.
+  function checkSlots(kind, list, { helped = false } = {}) {
+    const pending = list.filter((r) => r.status === 'filled');
+    const results = checkRound(pending.map((r) => r.target), pending.map((r) => r.answer), checker(kind));
+    const resolved = [];
+    pending.forEach((r, i) => {
+      const res = results[i];
+      if (helped) r.helped = true;
+      if (r.firstCheck == null) r.firstCheck = res;
+      if (res === 'right') { r.status = 'right'; resolved.push(r); }
+      else { r.status = 'wrong'; r.played = r.answer; r.answer = null; }
+    });
+    recordStats(kind, resolved);
+    return { checked: pending.length, right: resolved.length };
+  }
+
+  function fill(value) {
+    const cur = current();
+    if (!cur) return;
+    const r = cur.round.find((x) => !locked(x) && x.answer == null);
+    if (!r) return;
+    r.answer = value;
+    r.played = null;
+    r.status = 'filled';
+    roundMsg = '';
+    if (helpMe) checkSlots(cur.kind, [r], { helped: true });
+    renderSteps();
+  }
+
+  function checkNow() {
+    const cur = current();
+    if (!cur) return;
+    const { checked, right } = checkSlots(cur.kind, cur.round);
+    if (!checked) roundMsg = cur.round.every(locked) ? 'All done here.' : 'Play your answer first, then Check.';
+    else if (right === checked) roundMsg = cur.round.every(locked) ? 'All right!' : `${right} right. Keep going.`;
+    else roundMsg = `${right} right, ${checked - right} wrong. Play the wrong ones again.`;
+    renderSteps();
+  }
+
+  function clearLast() {
+    const cur = current();
+    if (!cur) return;
+    const r = [...cur.round].reverse().find((x) => !locked(x) && (x.status === 'filled' || x.status === 'wrong'));
+    if (!r) return;
+    r.answer = null;
+    r.played = null;
+    r.status = 'empty';
+    capture = createChordCapture();
+    renderSteps();
+  }
+
+  function reveal(kind, list) {
+    for (const r of list) { r.status = 'revealed'; r.revealed = true; r.answer = null; }
+    roundMsg = '';
+    recordStats(kind, list);
+    renderSteps();
+  }
+  function revealNext() {
+    const cur = current();
+    if (!cur) return;
+    const open = cur.round.filter((r) => !locked(r));
+    const r = open.find((x) => x.status === 'wrong' || x.status === 'empty') ?? open[0];
+    if (r) reveal(cur.kind, [r]);
+  }
+  function revealAll() {
+    const cur = current();
+    if (cur) reveal(cur.kind, cur.round.filter((r) => !locked(r)));
+  }
+
+  function showFlagged() {
+    if (!badges.querySelector('.flagged')) badges.append(badge('flagged', 'warn flagged'));
+  }
+
+  // "I hear something else": the slot counts as right for this visit and a chart flag is saved.
+  async function useWhatIPlayed(kind, sectionName, index, r) {
+    if (r.status !== 'wrong' || r.played == null) return;
+    const heard = heardNames(kind === 'bass' ? [r.played] : r.played);
+    r.status = 'right';
+    r.overridden = true;
+    recordStats(kind, [r]); // overridden slots score null: nothing is recorded
+    roundMsg = 'Using what you played.';
+    renderSteps();
+    const flag = makeFlag({ song, section: sectionName, slotIndex: index, slot: r.target, heard }, new Date());
+    const here = viewKey;
+    let text;
+    try {
+      const flags = await ctx.store.get('chartFlags'); // read-modify-write: other flags survive
+      await ctx.store.set('chartFlags', upsertFlag(Array.isArray(flags) ? flags : [], flag));
+      if (!alive) return;
+      showFlagged();
+      text = `Flag saved: the chart says ${r.target.symbol}, you heard ${heard.join(' ')}.`;
+    } catch (e) {
+      if (!alive) return;
+      text = `Could not save the flag: ${e.message}`;
+    }
+    if (viewKey === here) { roundMsg = text; renderSteps(); } else say(text);
+  }
+
+  function answerText(kind, t) {
+    if (kind === 'key') return `${t.key.tonic} ${t.key.mode}`;
+    if (kind === 'bass' && t.chord) return t.chord.bassName ?? parseNote(t.chord.root).name;
+    return t.symbol;
+  }
+  function playedText(kind, v) {
+    return kind === 'chords' ? heardNames(v).join(' ') : noteName(v);
+  }
+
+  function slotView(kind, sectionName, r, i, isNext) {
+    let body;
+    if (r.preset) body = [h('span', { class: 'slot-answer' }, r.target.symbol)];
+    else if (r.status === 'filled') body = [kind === 'chords' ? '✓ played' : noteName(r.answer)];
+    else if (r.status === 'right') body = [h('span', { class: 'slot-mark' }, '✓ '), h('span', { class: 'slot-answer' }, answerText(kind, r.target))];
+    else if (r.status === 'revealed') body = [h('span', { class: 'slot-answer' }, answerText(kind, r.target)), h('span', { class: 'slot-note' }, 'revealed')];
+    else if (r.status === 'wrong') {
+      body = [h('span', { class: 'slot-mark' }, '✗ '), r.played != null ? playedText(kind, r.played) : ''];
+      if (kind !== 'key' && r.played != null) {
+        body.push(h('button', {
+          type: 'button', class: 'quiet slot-use', title: 'I hear something else: count this as right and flag the chart',
+          onclick: () => { blurActive(); useWhatIPlayed(kind, sectionName, i, r); },
+        }, 'Use what I played'));
+      }
+    } else body = [h('span', { class: 'muted' }, '…')];
+    const cls = ['slot', r.preset ? 'preset' : r.status, isNext ? 'next' : '', r.overridden ? 'overridden' : ''].filter(Boolean).join(' ');
+    return h('div', { class: cls, 'aria-label': `slot ${i + 1}: ${r.status}` },
+      h('span', { class: 'slot-num' }, String(i + 1)), h('span', { class: 'slot-body' }, body));
+  }
+
+  function solvedPanel(info, round) {
+    const { name, key } = info;
+    const roman = (c) => { try { return toRoman(c, key); } catch { return null; } };
+    const chordsRow = h('div', { class: 'row' }, round.map((r) => h('span', { class: 'solved-chord' },
+      h('b', {}, r.target.symbol),
+      key && r.target.chord ? h('span', { class: 'muted' }, roman(r.target.chord)) : null)));
+    const family = progressionsOf(song).find((p) => p.section === name)?.family ?? null;
+    let loopLine = null;
+    if (family) {
+      const others = ctx.library.songs.filter((s) => s.id !== song.id && progressionsOf(s).some((p) => p.family?.id === family.id));
+      loopLine = h('div', {},
+        h('p', {}, 'Loop: ', h('b', {}, family.label), ` — same loop in ${others.length} other song${others.length === 1 ? '' : 's'} in your library.`),
+        others.length ? h('ul', { class: 'solved-songs' }, others.map((s) => h('li', {},
+          h('a', { href: `#/studio/${encodeURIComponent(s.id)}` }, `${s.title ?? '(untitled)'} — ${s.artist ?? ''}`)))) : null);
+    }
+    return h('div', { class: 'panel studio-solved' },
+      h('h3', {}, `${name} solved`),
+      chordsRow,
+      key ? null : h('p', { class: 'muted' }, 'No key set, so no Roman numerals.'),
+      loopLine);
+  }
+
+  function renderSteps() {
+    steps.replaceChildren();
+    const info = sectionInfo();
+    if (!info) { viewKey = ''; capture = createChordCapture(); return; }
+    if (!step || !info.enabled[step]) step = STEPS.map(([k]) => k).find((k) => info.enabled[k]) ?? null;
+    const newKey = `${info.name}|${step}`;
+    if (newKey !== viewKey) { capture = createChordCapture(); roundMsg = ''; viewKey = newKey; }
+
+    const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Steps' },
+      h('span', { class: 'muted' }, `${info.name}:`),
+      STEPS.map(([k, label]) => h('button', {
+        type: 'button', role: 'tab', class: `chip${k === step ? ' on' : ''}`, 'aria-selected': String(k === step),
+        disabled: !info.enabled[k], title: info.enabled[k] ? '' : (k === 'key' ? 'no key set' : 'no chords in this section'),
+        onclick: () => { blurActive(); step = k; renderSteps(); },
+      }, label)));
+    steps.append(tabs);
+    if (!step) { steps.append(h('p', { class: 'muted' }, 'Nothing to work out in this section.')); return; }
+
+    const round = roundFor(info, step);
+    const nextIdx = round.findIndex((r) => !locked(r) && r.answer == null);
+    const prompt = {
+      key: "Play the tonic of this section's key (any octave).",
+      bass: 'Play the bass note of each chord change, one note per slot (any octave).',
+      chords: "Play each chord change; it's captured when you let go.",
+    }[step];
+    const done = round.every(locked);
+    const helpBox = h('input', { type: 'checkbox', checked: helpMe, onchange: (e) => { helpMe = e.target.checked; e.target.blur(); } });
+    put(steps,
+      h('p', { class: 'muted' }, prompt),
+      h('div', { class: 'studio-slots' }, round.map((r, i) => slotView(step, info.name, r, i, i === nextIdx))),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'primary', disabled: done, onclick: () => { blurActive(); checkNow(); } }, 'Check ', h('kbd', {}, 'Enter')),
+        h('button', { type: 'button', disabled: done, onclick: () => { blurActive(); clearLast(); } }, 'Clear last ', h('kbd', {}, '⌫')),
+        h('button', { type: 'button', disabled: done, onclick: () => { blurActive(); revealNext(); } }, 'Reveal next'),
+        h('button', { type: 'button', disabled: done, onclick: () => { blurActive(); revealAll(); } }, 'Reveal section'),
+        h('label', { class: 'studio-help' }, helpBox, ' Help me')),
+      roundMsg ? h('p', { role: 'status', class: 'muted' }, roundMsg) : null);
+    if (step === 'key' && round[0].status === 'right') steps.append(h('p', {}, `The key is ${answerText('key', round[0].target)}.`));
+    if (step === 'chords' && done) steps.append(solvedPanel(info, round));
+  }
+
+  const offNote = ctx.midi.on('note', ({ type, note }) => {
+    if (!alive || marking || state.selected == null || !step) return;
+    if (step === 'chords') {
+      if (type === 'on') capture.on(note);
+      else if (type === 'off') { const notes = capture.off(note); if (notes) fill(notes); }
+    } else if (type === 'on') fill(note);
+  });
+  cleanups.push(offNote);
+
+  // Enter = Check, Backspace = clear last. Marking owns the keys while it runs (it uses Backspace for Undo).
+  const onStepKey = (e) => {
+    if (marking || state.selected == null || !step || isTextEntryTarget(e.target)) return;
+    if (e.key !== 'Enter' && e.key !== 'Backspace') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = String(e.target?.tagName ?? '').toUpperCase();
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'SUMMARY') return;
+    if (e.key === 'Enter' && (tag === 'BUTTON' || tag === 'A')) return; // a focused control keeps Enter
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.key === 'Enter') checkNow();
+    else clearLast();
+  };
+  document.addEventListener('keydown', onStepKey);
+  cleanups.push(() => document.removeEventListener('keydown', onStepKey));
 
   function renderAll() { renderChips(); renderControls(); renderFallback(); }
 
@@ -323,6 +634,7 @@ function songPage(root, id, ctx) {
     if (!alive) return;
     fallback = true;
     fallbackNote = note;
+    if (marking) state.starts = marking.before; // keep the earlier marks, as Cancel does
     marking = null;
     stopLoop();
     try { player?.pause(); } catch { /* player gone */ }
@@ -334,7 +646,7 @@ function songPage(root, id, ctx) {
   (async () => {
     const [marks, flags] = await Promise.all([readKv(ctx.store, 'sectionMarks', {}), readKv(ctx.store, 'chartFlags', [])]);
     if (!alive) return;
-    if (Array.isArray(flags) && flags.some((f) => f?.songId === song.id)) badges.append(badge('flagged', 'warn'));
+    if (Array.isArray(flags) && flags.some((f) => f?.songId === song.id)) showFlagged();
     if (!marking) state.starts = marksFor(marks, song);
     renderAll();
     if (!ytId) return;
@@ -352,13 +664,15 @@ function songPage(root, id, ctx) {
         ? "This video can't be embedded here."
         : "This video can't be played here (it may be private or removed).");
     });
-    player.on('state', (s) => {
+    const offEnded = player.on('state', (s) => {
+      if (!alive || !player) return;
       // The loop timer may miss the very end of the video: restart the section when it ends.
       if (s === 0 && looping && state.selected != null && state.starts[state.selected] != null) {
         player.seek(state.starts[state.selected]);
         player.play();
       }
     });
+    cleanups.push(offEnded);
     // Seeking or playing before the video is cued fails with error 2, so wait for "cued" (5).
     const cued = new Promise((resolve) => {
       const off = player.on('state', (s) => { if (s === 5 || s === 1) { off(); resolve(); } });
