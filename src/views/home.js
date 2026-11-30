@@ -1,5 +1,6 @@
 import { recentSongIds } from '../core/practice-log.js';
 import { renderCalendar } from '../ui/calendar.js';
+import { commonSlips } from '../core/slips.js';
 import { h, put } from './dom.js';
 
 const TILES = [
@@ -28,7 +29,8 @@ export function mount(el, params, ctx) {
     <div class="tiles">${tiles}</div>
     <h2 class="section">Recent</h2>`;
   const recent = h('div', { class: 'recent' });
-  wrap.append(recent);
+  const slips = h('div', { class: 'slips' });
+  wrap.append(recent, h('h2', { class: 'section' }, 'Common slips'), slips);
   el.appendChild(wrap);
 
   let alive = true;
@@ -45,6 +47,14 @@ export function mount(el, params, ctx) {
       rows.length
         ? h('ul', { class: 'recent-list' }, rows.map((r) => h('li', {}, `${r.song.title ?? '(untitled)'} `, h('span', { class: 'muted' }, `· ${r.info.status}`))))
         : h('p', { class: 'muted' }, 'Songs you practice will show up here.'));
+
+    let slipLog = [];
+    try { slipLog = (await ctx?.store?.get('chordSlips')) ?? []; } catch { /* store unavailable: show empty state */ }
+    if (!alive) return;
+    const top = commonSlips(slipLog);
+    put(slips, top.length
+      ? h('ul', { class: 'recent-list' }, top.map((r) => h('li', {}, h('strong', {}, r.label), ` ${r.item} `, h('span', { class: 'muted' }, `· ${r.count} of ${r.total} misses`))))
+      : h('p', { class: 'muted' }, 'Miss a chord in Chord Drill and the usual slip shows up here.'));
   })();
   return () => { alive = false; };
 }
