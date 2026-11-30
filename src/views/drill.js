@@ -1,10 +1,10 @@
-import { buildPool, matches, chordDiff, revealVoicing, FAMILIES } from '../theory/chords.js';
+import { buildPool, buildInversionPool, matches, chordDiff, revealVoicing, FAMILIES } from '../theory/chords.js';
 import { record, pickNext, weakest, scoreFromTime, withHint, SKIP_SCORE, TARGETS } from '../core/scheduler.js';
 import { isTextEntryTarget } from '../core/midi.js';
 import { createKeyboard } from '../ui/keyboard.js';
 import { filterByGenre } from '../library/library.js';
 import { updateSongStatus } from '../core/practice-log.js';
-import { poolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture } from './drill-logic.js';
+import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture } from './drill-logic.js';
 import { makeSlip, appendSlip } from '../core/slips.js';
 
 const STORE_KEY = 'chord-drill:v2';
@@ -35,7 +35,7 @@ const DRILL_HTML = `
         <label><input type="checkbox" id="lenient"> Allow dropping the 5th in 4-note chords</label>
         <label><input type="checkbox" id="strict"> Strict voicing (every chord tone)</label>
         <label>Chords from <select id="source"><option value="all">All chords</option><option value="songs">From my songs</option></select></label>
-        <label>Mode <select id="mode"><option value="single">Single chords</option><option value="lead">Voice leading</option></select></label>
+        <label>Mode <select id="mode"><option value="single">Single chords</option><option value="lead">Voice leading</option><option value="inversions">Inversions</option></select></label>
         <p id="pool-size" class="muted"></p>
       </div>
       <div class="panel">
@@ -92,13 +92,20 @@ export function mount(el, params, ctx) {
   function rebuildPool() {
     if (state.settings.families.length === 0) state.settings.families = ['triads'];
     state.poolNote = '';
+    const inversions = state.settings.mode === 'inversions';
     let pool = null;
     if (state.settings.source === 'songs') {
-      pool = poolFromSongs(filterByGenre(ctx.library?.songs ?? [], ctx.settings.genres));
+      const songs = filterByGenre(ctx.library?.songs ?? [], ctx.settings.genres);
+      pool = inversions ? inversionPoolFromSongs(songs) : poolFromSongs(songs);
       if (!pool.length) {
         pool = null;
         state.poolNote = 'No chords found in your songs for the current genre filter, so using All chords.';
       }
+    }
+    if (!pool && inversions) {
+      const built = buildInversionPool(state.settings.families);
+      pool = built.pool;
+      if (built.fellBack) state.poolNote = `${state.poolNote} Inversions use triads and 7ths, so using triads.`.trim();
     }
     state.pool = pool ?? buildPool(state.settings);
     $('pool-size').textContent = `${state.pool.length} chords in rotation. ${state.poolNote}`.trim();
