@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spellInterval, makeChord, buildPool, matches, revealVoicing, QUALITIES, FAMILIES, chordDiff } from '../../src/theory/chords.js';
+import { spellInterval, makeChord, buildPool, matches, revealVoicing, QUALITIES, FAMILIES, chordDiff, inversionTarget, buildInversionPool } from '../../src/theory/chords.js';
 import { parseChordSymbol } from '../../src/theory/parse.js';
 
 test('spells chord tones with correct letters', () => {
@@ -124,4 +124,33 @@ test('chordDiff is empty exactly when matches is true', () => {
     const empty = !d.missing.length && !d.extra.length && !d.wrongBass;
     assert.equal(empty, matches(chord, held, opts), `${chord.id} ${held} ${JSON.stringify(opts)}`);
   }
+});
+
+test('inversion targets label both forms', () => {
+  assert.equal(inversionTarget('C', 'maj', 0).symbol, 'C (root pos.)');
+  assert.equal(inversionTarget('C', 'maj', 1).symbol, 'C/E (1st inv)');
+  assert.equal(inversionTarget('C', 'maj', 2).symbol, 'C/G (2nd inv)');
+  assert.equal(inversionTarget('C', 'maj7', 3).symbol, 'Cmaj7/B (3rd inv)');
+  assert.equal(inversionTarget('C', 'maj', 1).id, 'C/E (1st inv)');
+});
+
+test('root position target needs the root lowest', () => {
+  const c = inversionTarget('C', 'maj', 0);
+  assert.ok(matches(c, [48, 64, 67, 72]));
+  assert.ok(!matches(c, [64, 67, 72]));
+});
+
+test('first inversion target needs the 3rd lowest', () => {
+  const c = inversionTarget('C', 'maj', 1);
+  assert.ok(matches(c, [52, 60, 67]));
+  assert.ok(!matches(c, [48, 64, 67]));
+});
+
+test('inversion pool sizes and fallback', () => {
+  assert.equal(buildInversionPool(['triads']).pool.length, 72);
+  assert.equal(buildInversionPool(['sevenths']).pool.length, 144);
+  const fb = buildInversionPool(['color']);
+  assert.ok(fb.fellBack);
+  assert.equal(fb.pool.length, 72);
+  assert.ok(!buildInversionPool(['triads', 'color']).fellBack);
 });

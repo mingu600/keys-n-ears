@@ -129,6 +129,37 @@ export function buildPool({ families, slash }) {
   return pool;
 }
 
+export const INVERSION_NAMES = ['root pos.', '1st inv', '2nd inv', '3rd inv'];
+
+export function isInvertible(quality) {
+  return INVERTIBLE.has(quality);
+}
+
+// A chord with a named inversion target. The bass is always set (the root for
+// root position), so `matches` checks the lowest note for every inversion.
+export function inversionTarget(rootName, quality, inv) {
+  const chord = makeChord(rootName, quality, inv);
+  const bass = chord.tones[inv];
+  const label = `${chord.symbol} (${INVERSION_NAMES[inv]})`;
+  return { ...chord, id: label, symbol: label, bassPc: bass.pc, bassName: bass.name };
+}
+
+// Every inversion of the invertible qualities in `families`. Falls back to
+// triads when none of the chosen families has invertible chords.
+export function buildInversionPool(families) {
+  const has = Object.entries(QUALITIES).some(([quality, q]) => INVERTIBLE.has(quality) && families.includes(q.family));
+  const fams = has ? families : ['triads'];
+  const pool = [];
+  for (const [quality, q] of Object.entries(QUALITIES)) {
+    if (!INVERTIBLE.has(quality) || !fams.includes(q.family)) continue;
+    const roots = MINOR_LIKE.has(quality) ? MINOR_ROOTS : MAJOR_ROOTS;
+    for (const root of roots) {
+      for (let inv = 0; inv < q.tones.length; inv++) pool.push(inversionTarget(root, quality, inv));
+    }
+  }
+  return { pool, fellBack: !has };
+}
+
 // Does the set of held MIDI notes play this chord?
 // - Held pitch classes must all belong to the chord (or its foreign bass note).
 // - Octave doublings are fine.
