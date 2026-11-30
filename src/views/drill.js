@@ -7,11 +7,17 @@ import { updateSongStatus } from '../core/practice-log.js';
 import { poolFromSongs, inversionPoolFromSongs, progressionPrompt, voiceLeadOk, createSlipCapture, logsDrillTime } from './drill-logic.js';
 import { makeSlip, appendSlip, activeSlips, watchText, bumpRun, updateRun, RUNS_KEY, FIX_AFTER } from '../core/slips.js';
 import { updateProgressLog, addDrillTime } from '../core/progress-log.js';
+import { weakPool, pickWarmupSong, warmupPhase, emaSnapshot, gotFaster, clock, WARMUP_MS } from './warmup-logic.js';
+import { h, put } from './dom.js';
 
 const STORE_KEY = 'chord-drill:v2';
 const ADVANCE_DELAY_MS = 350;
 const DRILL_HTML = `
     <section class="stage">
+      <div id="warmup" class="warmup" hidden>
+        <span id="warm-part" class="warm-part"></span><span id="warm-clock" class="warm-clock"></span>
+        <p id="warm-note" class="muted"></p>
+      </div>
       <div class="chordrow"><div id="chord" class="chord">…</div><span id="next" class="next muted"></span></div>
       <p id="watch" class="watch"></p>
       <div class="meta">
@@ -80,7 +86,29 @@ export function mount(el, params, ctx) {
     slipped: false, // a slip was logged on the current prompt
     fixing: false, // the Fix my slips pool is in use
     watch: new Map(), // quality -> reminder text while fixing
+    warm: null, // daily warm-up (#/drill/warmup) state, see below
   };
+
+  // Daily warm-up: settings are overridden in memory only; save() keeps writing the saved ones.
+  const warmup = params?.mode === 'warmup';
+  const savedSettings = state.settings;
+  let warmTick = null;
+  if (warmup) {
+    state.settings = { ...savedSettings, mode: 'single', source: 'all' };
+    const pool = weakPool(state.stats, buildPool(state.settings));
+    state.warm = {
+      elapsed: 0, // ms counted only while the app is visible and focused
+      lastTick: 0,
+      pool,
+      start: emaSnapshot(state.stats, pool), // for "faster today"
+      song: null, // { song, chords } from pickWarmupSong, once songStatus loads
+      songLoaded: false,
+      marked: false,
+      phase: 'weak',
+      ending: false, // time is up: finish the current chord, then show the end card
+      done: false,
+    };
+  }
 
   // ---------- persistence (per-browser only) ----------
   function load() {
@@ -92,7 +120,7 @@ export function mount(el, params, ctx) {
   }
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ settings: state.settings, stats: state.stats }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ settings: warmup ? savedSettings : state.settings, stats: state.stats }));
     } catch {
       /* storage unavailable: drill still works, stats just won't persist */
     }
@@ -104,6 +132,11 @@ export function mount(el, params, ctx) {
     state.poolNote = '';
     state.fixing = false;
     state.watch = new Map();
+    if (warmup) {
+      state.pool = state.warm.pool;
+      $('pool-size').textContent = `${state.pool.length} chords in rotation.`;
+      return;
+    }
     if (state.settings.mode === 'fix') {
       const active = activeSlips(state.slipLog, state.runs);
       const qualities = new Set(active.map((a) => a.quality));
@@ -138,7 +171,16 @@ export function mount(el, params, ctx) {
 
   // Voice-leading mode: advance along the song's progression, starting a new song when it ends.
   function nextLeadChord() {
-    if (!state.lead || state.lead.idx + 1 >= state.lead.chords.length) {
+    if (warmup && state.warm.song) {
+      // Warm-up: loop the learning song's progression; carry the last voicing into the restart.
+      const { song, chords } = state.warm.song;
+      if (!state.lead || state.lead.idx + 1 >= chords.length) state.lead = { song, chords, idx: 0, prevNotes: state.lead?.prevNotes ?? null };
+      else state.lead.idx++;
+      if (!state.warm.marked) {
+        state.warm.marked = true;
+        markPracticed(song.id);
+      }
+    } else if (!state.lead || state.lead.idx + 1 >= state.lead.chords.length) {
       const candidates = filterByGenre(ctx.library?.songs ?? [], ctx.settings.genres)
         .map((song) => ({ song, chords: progressionPrompt(song) }))
         .filter((c) => c.chords.length >= 2);
@@ -170,7 +212,8 @@ export function mount(el, params, ctx) {
       state.poolNote = 'No songs with a usable progression, using single chords.';
       $('pool-size').textContent = `${state.pool.length} chords in rotation. ${state.poolNote}`;
     }
-    $('next').textContent = leading ? (state.lead.chords[state.lead.idx + 1]?.symbol ?? '') : '';
+    const upNext = leading ? (state.lead.chords[state.lead.idx + 1] ?? (warmup ? state.lead.chords[0] : null)) : null;
+    $('next').textContent = upNext?.symbol ?? '';
     if (!leading) state.current = pickNext(state.pool, state.stats, state.current, {
       keyOf: (c) => 'chord:' + c.id,
       // Avoid back-to-back chords with the same root and quality (e.g. C then C/E),
@@ -242,7 +285,77 @@ export function mount(el, params, ctx) {
     $('chord').className = 'chord correct';
     $('feedback').textContent = message;
     renderStats();
-    advanceTimer = setTimeout(nextChord, ADVANCE_DELAY_MS);
+    advanceTimer = setTimeout(state.warm?.ending ? showWarmupEnd : nextChord, ADVANCE_DELAY_MS);
+  }
+
+  // ---------- daily warm-up ----------
+  function startWarmup() {
+    $('warmup').hidden = false;
+    el.querySelector('.panels .panel').hidden = true; // chord settings don't apply to the warm-up
+    state.warm.lastTick = performance.now();
+    warmTick = setInterval(warmupTick, 250);
+    renderWarmup();
+    loadWarmupSong();
+  }
+
+  async function loadWarmupSong() {
+    try {
+      const map = ctx.store ? await ctx.store.get('songStatus') : null;
+      if (disposed) return;
+      state.warm.song = pickWarmupSong(filterByGenre(ctx.library?.songs ?? [], ctx.settings.genres), map);
+    } catch (e) {
+      console.error('song status not loaded', e);
+    }
+    if (disposed) return;
+    state.warm.songLoaded = true;
+    renderWarmup();
+  }
+
+  function warmupTick() {
+    const now = performance.now();
+    if (document.visibilityState === 'visible' && document.hasFocus()) state.warm.elapsed += now - state.warm.lastTick;
+    state.warm.lastTick = now;
+    const phase = warmupPhase(state.warm.elapsed, { hasSong: !!state.warm.song });
+    if (phase === 'song' && state.warm.phase === 'weak') {
+      state.settings.mode = 'lead'; // takes effect from the next chord; the current one is finished first
+      state.lead = null;
+    }
+    state.warm.phase = phase;
+    if (phase === 'done') {
+      clearInterval(warmTick);
+      warmTick = null;
+      state.warm.ending = true;
+      if (state.solved) {
+        clearTimeout(advanceTimer);
+        showWarmupEnd();
+      }
+    }
+    renderWarmup();
+  }
+
+  function renderWarmup() {
+    const w = state.warm;
+    if (w.done) return; // the end card replaced the stage
+    $('warm-part').textContent = w.phase === 'song' && w.song ? w.song.song.title : 'Weak chords';
+    $('warm-clock').textContent = clock(WARMUP_MS - w.elapsed);
+    $('warm-note').textContent = w.songLoaded && !w.song ? 'Mark a song Learning to add a progression.' : '';
+  }
+
+  function showWarmupEnd() {
+    if (state.warm.done) return;
+    state.warm.done = true;
+    state.solved = true; // stops check, hint and skip
+    const faster = gotFaster(state.warm.start, state.stats);
+    const n = state.session.count;
+    const stage = el.querySelector('.stage');
+    stage.innerHTML = '';
+    put(stage, h('div', { class: 'warm-end panel' },
+      h('h2', {}, 'Warm-up done'),
+      h('p', {}, `${n} ${n === 1 ? 'chord' : 'chords'}`),
+      faster.length ? h('p', {}, `Faster today: ${faster.join(', ')}`) : null,
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', onclick: () => ctx.navigate('#/drill') }, 'Keep going'),
+        h('button', { type: 'button', onclick: () => ctx.navigate('#/') }, 'Home'))));
   }
 
   function hint() {
@@ -393,6 +506,7 @@ export function mount(el, params, ctx) {
   };
   window.addEventListener('keydown', onKeydown);
   const onGenres = () => {
+    if (warmup) return; // the warm-up keeps the song it picked
     if (state.settings.source === 'songs' || state.settings.mode === 'lead') {
       state.lead = null;
       applySettings();
@@ -411,6 +525,7 @@ export function mount(el, params, ctx) {
   renderStats();
   nextChord();
   loadSlips();
+  if (warmup) startWarmup();
 
   // Slip log and clean runs come from the async store; Fix my slips waits for them.
   async function loadSlips() {
@@ -442,6 +557,7 @@ export function mount(el, params, ctx) {
     offChange();
     offNote();
     clearTimeout(advanceTimer);
+    clearInterval(warmTick);
     midi.clear();
   };
 }

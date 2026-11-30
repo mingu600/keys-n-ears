@@ -329,3 +329,12 @@ select.status { font: inherit; }
 .ntp-qualities { margin-bottom: 0.5rem; }
 .ntp-quality.wrong { border-color: color-mix(in srgb, var(--error) 55%, var(--border)); background: color-mix(in srgb, var(--error) 9%, var(--panel)); text-decoration: line-through; }
 .ntp-quality.right { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; opacity: 1; }
+
+/* Daily warm-up */
+.warmup { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0.25rem 0.75rem; margin-bottom: 1rem; }
+.warmup[hidden] { display: none; }
+.warm-part { color: var(--lilac-deep); font-weight: 600; }
+.warm-clock { font-family: var(--round); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.warmup p { flex-basis: 100%; margin: 0; }
+.warmup p:empty { display: none; }
+.warm-end { max-width: 28rem; margin: 0 auto; }
