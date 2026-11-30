@@ -29,7 +29,8 @@ The app is a **hub of activities the user picks from**, not an automatic routine
 **Non-goals**
 - Sharing, multiple users, accounts, a public audience.
 - Phone layout beyond "doesn't break".
-- Touch on-screen keys as a way to answer. On the iPad, the answer always comes from the piano (user's decision). If MIDI doesn't work there, the user practices on the laptop instead.
+- Touch on-screen keys as a way to answer. The answer always comes from the piano.
+- iPad support (dropped 2026-11-29: the user practices on the laptop; the MIDI check passed there).
 - Microphone or audio input in v1 (input is MIDI only).
 - A full notation editor.
 - Automatic audio-to-chords in v1 (planned as the later Song Importer, section 9).
@@ -43,7 +44,7 @@ The app is a **hub of activities the user picks from**, not an automatic routine
 
 - **Hardware:** Yamaha P-515 over USB (USB TO HOST, class-compliant MIDI), USB-C-to-USB-B cable to a MacBook. Bluetooth MIDI is not relied on.
 - **Browser:** Chrome on macOS (primary). Safari has no Web MIDI.
-- **iPad (secondary, user's decision):** every iPad browser runs on WebKit, which has no Web MIDI. Supported route: Jazz-Soft's **"Web MIDI Browser"** iOS app, which adds Web MIDI to pages (untested; verified at the Task 7 checkpoint). The P-515 connects with a USB-C-to-USB-B cable. Layouts must work on iPad, landscape and portrait (≥ 768 px wide), with controls (buttons, selects) at least 44 px tall. No touch-to-play.
+- **Device (revised 2026-11-29):** laptop only. iPad support is dropped. Controls stay comfortably clickable, but there is no tablet layout requirement.
 - **Secure context:** Web MIDI requires `https://` or `localhost`, so the app is deployed to GitHub Pages (free plan: public repo; no secrets or personal data go in the repo).
 - **Development:** on a Linux desktop with no piano. Every activity must work with the computer-keyboard / mouse fallback that already exists.
 - **No build step**, matching the prototype: plain ES modules. Third-party libraries load from a CDN at pinned versions.
@@ -175,6 +176,10 @@ Sketch:
 
 Every activity: pick from library (with genre filter), or "surprise me" (scheduler-weighted). Hints always available; using one marks the item as weak.
 
+**Ear-mode feedback rule (added 2026-11-29):** in every ear activity (Song Studio, Name That Progression and its chord level, Melody Echo), the user plays a whole answer first and then checks it; only then are the parts marked right or wrong, and only wrong parts are retried. Instant per-note feedback is an opt-in "Help me" switch that counts as a hint. Reason: instant green/red invites hunting for the answer instead of listening.
+
+**Section marks (added 2026-11-29):** Song Studio lets the user mark where each section starts in the recording (see `2026-11-29-song-studio-design.md`). Later modes use these marks: Name That Progression loops recording clips from them, and Play-Along can loop sections. Full chord-level tap-sync is only needed for live check and synced chart scrolling.
+
 ### 6.1 Chord Drill (exists; extend)
 - Keep current behaviour.
 - **Pool "from my songs":** drill only chords that appear in songs in the library (filtered by genre).
@@ -194,11 +199,12 @@ Goal: work out a real song by ear from its recording.
 ### 6.3 Name That Progression
 Goal: hear a progression and play it back. Song title revealed after.
 - Prompt source:
-  - **Recording clip** (tap-synced songs only): loops 2–4 bars of a section from YouTube.
+  - **Recording clip** (songs with section marks): loops 2–4 bars of a section from YouTube.
   - **Piano rendition** (any song, any key): the progression is played on the piano/browser piano in a random key, after a tonic drone.
 - The tonic is given (drone or "Key: E♭"). The user plays the chords in order.
 - Reveal: Roman numerals, chord names, then the song title, artist, and a "listen" button.
 - Scheduler items: progression patterns (`I V vi IV`), so a familiar pattern from many songs gets reinforced across genres.
+- **Single-chord level (added 2026-11-29):** a tab on the same screen. One chord is played (root given or not, a setting); the user plays it back or names its quality. Levels: major/minor → 7ths (maj7, 7, m7, m7♭5, dim7) → sus/add9 → 9ths/altered. Scheduler items `earchord:<quality>`. Covers goal 2 "by ear" for single chords, which no other mode trains.
 
 ### 6.4 Melody Echo
 Goal: hear a melody, play it back. Builds scale-degree hearing.
@@ -250,7 +256,7 @@ Chosen so each step reuses the last and the riskiest shared pieces come first:
 1. **Shell + MIDI in/out + sound engine.** Then **the user's 5-minute MIDI check on the P-515** (only mid-build test).
 2. **Song library**: data model, theory core additions, IndexedDB + export/import, Song Editor with tap-sync, seed data (~50 songs).
 3. **Chord Drill** moved into the shell, plus "from my songs" and voice-leading mode.
-4. **Song Studio.**
+4. **Song Studio** (design: `2026-11-29-song-studio-design.md`), including checked YouTube links for all seed songs.
 5. **Name That Progression.**
 6. **Melody Echo.**
 7. **Lead Sheet Play-Along** (includes rhythm drill and generated lead sheets).
